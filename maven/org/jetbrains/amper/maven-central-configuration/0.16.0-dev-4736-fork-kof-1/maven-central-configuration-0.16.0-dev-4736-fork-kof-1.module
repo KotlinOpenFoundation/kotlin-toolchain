@@ -1,0 +1,98 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "maven-central-configuration",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "stdlib-extended",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 2501,
+          "sha1": "9c56390eeb80be3fea4721f0a390973fa8b1a3e0",
+          "md5": "3b7f75d0ab2a24224610a02cf935cdee"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "stdlib-extended",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 2501,
+          "sha1": "9c56390eeb80be3fea4721f0a390973fa8b1a3e0",
+          "md5": "3b7f75d0ab2a24224610a02cf935cdee"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "maven-central-configuration-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 1741,
+          "sha1": "45ab71eb91914d7869109d6191a2cbe327ac29d4",
+          "md5": "69ad431c42b5c96d01c58f0f17efc10a"
+        }
+      ]
+    }
+  ]
+}

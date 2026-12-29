@@ -1,0 +1,110 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "amper-problem-reporting",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 49602,
+          "sha1": "3842e7413d6ec27f9dd0b5cccfd5d354e4c7e2c3",
+          "md5": "e84ea3f689dae0b0ed3a1edc796645ad"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains",
+          "module": "annotations",
+          "version": {
+            "requires": "26.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core-jvm",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "concurrency",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-core-jvm",
+          "version": {
+            "requires": "1.9.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 49602,
+          "sha1": "3842e7413d6ec27f9dd0b5cccfd5d354e4c7e2c3",
+          "md5": "e84ea3f689dae0b0ed3a1edc796645ad"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "amper-problem-reporting-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 10223,
+          "sha1": "eff403fc3b653287230979ea65012dbde38e52ca",
+          "md5": "53ab1fcebbd5846fdf41567d5c6e3f4b"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "stdlib-extended",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "stdlib-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "stdlib-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 37393,
+          "sha1": "ccab31f8ba4c8bb99d1f1096d8124fcee6b9bcbd",
+          "md5": "fb0474c837b4e342d390186a5ccd64cc"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "stdlib-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "stdlib-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 37393,
+          "sha1": "ccab31f8ba4c8bb99d1f1096d8124fcee6b9bcbd",
+          "md5": "fb0474c837b4e342d390186a5ccd64cc"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "stdlib-extended-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "stdlib-extended-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 15806,
+          "sha1": "185ea0a76b9755862e926b5911b0269fef8f6d18",
+          "md5": "c612a90a2edfbf5df2b03d3158ed1d7b"
+        }
+      ]
+    }
+  ]
+}

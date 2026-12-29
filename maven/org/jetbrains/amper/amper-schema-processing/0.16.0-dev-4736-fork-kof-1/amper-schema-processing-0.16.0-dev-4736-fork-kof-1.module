@@ -1,0 +1,133 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "amper-schema-processing",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "amper-extensibility-schema-model",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-analysis-api-surface",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 143928,
+          "sha1": "7e687778bd43395444341e1879e4e9cb5cc85dbf",
+          "md5": "a2deb23b13b7509682fda0488e7c50d1"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "amper-extensibility-schema-model",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "stdlib-extended",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json-jvm",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-analysis-api-surface",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-core-jvm",
+          "version": {
+            "requires": "1.9.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 143928,
+          "sha1": "7e687778bd43395444341e1879e4e9cb5cc85dbf",
+          "md5": "a2deb23b13b7509682fda0488e7c50d1"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "amper-schema-processing-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 19976,
+          "sha1": "249543cacbe372160ccfbccd367fea373ff47dc1",
+          "md5": "08d15370e18648d599e5d10b173504b4"
+        }
+      ]
+    }
+  ]
+}

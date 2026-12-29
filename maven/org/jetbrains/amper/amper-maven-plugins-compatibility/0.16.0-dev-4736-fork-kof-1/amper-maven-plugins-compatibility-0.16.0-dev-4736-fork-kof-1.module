@@ -1,0 +1,133 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "amper-maven-plugins-compatibility",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "maven-plugin-xml-parser",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 10419,
+          "sha1": "2f626993c22ebeb343757faaebdcc9ed8c254ccc",
+          "md5": "efcb41f90a72cb7a5fbc41b754d6386e"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "dependency-resolution",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "schema",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "dr",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "amper-maven-plugin-download",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.amper",
+          "module": "maven-plugin-xml-parser",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.slf4j",
+          "module": "slf4j-api",
+          "version": {
+            "requires": "2.0.20"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 10419,
+          "sha1": "2f626993c22ebeb343757faaebdcc9ed8c254ccc",
+          "md5": "efcb41f90a72cb7a5fbc41b754d6386e"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "amper-maven-plugins-compatibility-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 2126,
+          "sha1": "4b093a50e2a0710d5a36a24449529a3f2d7f9247",
+          "md5": "88fafb8b3a34c64f9b501ac9e14c00ad"
+        }
+      ]
+    }
+  ]
+}

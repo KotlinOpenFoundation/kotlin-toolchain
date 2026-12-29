@@ -1,0 +1,82 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "amper-build-info",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "amper-build-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-build-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 2506,
+          "sha1": "3fab08fbaa0e94f9353d09049ed4062470096fae",
+          "md5": "a11aeabd687fea7ee860fb937e0bc36f"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-build-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-build-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 2506,
+          "sha1": "3fab08fbaa0e94f9353d09049ed4062470096fae",
+          "md5": "a11aeabd687fea7ee860fb937e0bc36f"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "amper-build-info-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "amper-build-info-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 1893,
+          "sha1": "3f494217b8f93925b639c614e93b0b87c3486926",
+          "md5": "45e25673c5c1f9949b2939a4a0f415ad"
+        }
+      ]
+    }
+  ]
+}

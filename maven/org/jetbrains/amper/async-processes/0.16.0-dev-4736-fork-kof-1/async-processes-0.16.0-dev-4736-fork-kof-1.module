@@ -1,0 +1,89 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "async-processes",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "async-processes-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "async-processes-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 109319,
+          "sha1": "7c864592fe6ec079f584a370686d06f565d65477",
+          "md5": "31a3e969a7196c47e828d2fdf4c26419"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core-jvm",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "async-processes-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "async-processes-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 109319,
+          "sha1": "7c864592fe6ec079f584a370686d06f565d65477",
+          "md5": "31a3e969a7196c47e828d2fdf4c26419"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "async-processes-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "async-processes-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 20622,
+          "sha1": "1855588b0d0e77e9dcfdf845e7c02777478ead91",
+          "md5": "e0286fa8f1722e238531e560aa504e40"
+        }
+      ]
+    }
+  ]
+}

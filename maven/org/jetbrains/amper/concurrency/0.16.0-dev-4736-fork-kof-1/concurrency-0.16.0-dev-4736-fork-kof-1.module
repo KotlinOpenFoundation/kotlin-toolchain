@@ -1,0 +1,89 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "concurrency",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "concurrency-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "concurrency-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 60454,
+          "sha1": "8fee71045d9aaa9ac6aa86a65591e64f14f51720",
+          "md5": "9165879f84d99dab1e03a61446b22102"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core-jvm",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "concurrency-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "concurrency-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 60454,
+          "sha1": "8fee71045d9aaa9ac6aa86a65591e64f14f51720",
+          "md5": "9165879f84d99dab1e03a61446b22102"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "concurrency-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "concurrency-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 12901,
+          "sha1": "4895c494de7615f2ede173e55aaabc68cc290407",
+          "md5": "a76a9e85fd963aef8beb173bc2b5d80f"
+        }
+      ]
+    }
+  ]
+}

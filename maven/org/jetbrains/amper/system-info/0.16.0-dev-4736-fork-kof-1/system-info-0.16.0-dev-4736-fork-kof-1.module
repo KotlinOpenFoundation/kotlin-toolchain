@@ -1,0 +1,82 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "system-info",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "system-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "system-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 16559,
+          "sha1": "b6351c25389dcd1b1c32781c6d44d2795901b2f4",
+          "md5": "2c96a6ef75438deaa81f4a3b001d7bb5"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "system-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "system-info-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 16559,
+          "sha1": "b6351c25389dcd1b1c32781c6d44d2795901b2f4",
+          "md5": "2c96a6ef75438deaa81f4a3b001d7bb5"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "system-info-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "system-info-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 3655,
+          "sha1": "e51689b17393d5467e7e2455589fc1a2b9305c59",
+          "md5": "67a4564eac01514dd593494b6047cc7b"
+        }
+      ]
+    }
+  ]
+}

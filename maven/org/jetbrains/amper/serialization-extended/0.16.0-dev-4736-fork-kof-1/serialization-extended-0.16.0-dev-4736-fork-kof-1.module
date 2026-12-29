@@ -1,0 +1,89 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "serialization-extended",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "serialization-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "serialization-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 3749,
+          "sha1": "08b1330b7b48b085f24f74be548dd1d4e5039a65",
+          "md5": "ef5a5dfa27cfdfd69c15a0b9cfc8a703"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-core-jvm",
+          "version": {
+            "requires": "1.9.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "serialization-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "serialization-extended-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 3749,
+          "sha1": "08b1330b7b48b085f24f74be548dd1d4e5039a65",
+          "md5": "ef5a5dfa27cfdfd69c15a0b9cfc8a703"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "serialization-extended-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "serialization-extended-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 1989,
+          "sha1": "16604492a2df89013eaa2f1685b0b95c8e28ef2a",
+          "md5": "71422041c6aa69e102f955e174d037ce"
+        }
+      ]
+    }
+  ]
+}

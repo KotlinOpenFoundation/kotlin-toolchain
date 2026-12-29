@@ -1,0 +1,89 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "org.jetbrains.amper",
+    "module": "amper-maven-plugin-download",
+    "version": "0.16.0-dev-4736-fork-kof-1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "kotlinToolchain": {
+      "version": "0.16.0-dev-4735"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 6310,
+          "sha1": "b505429b67466178de6fdae8b97c9df596bc0fd0",
+          "md5": "1dff3ed79613210c7128359ec8404a16"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.amper",
+          "module": "dr",
+          "version": {
+            "requires": "0.16.0-dev-4736-fork-kof-1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1.jar",
+          "url": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1.jar",
+          "size": 6310,
+          "sha1": "b505429b67466178de6fdae8b97c9df596bc0fd0",
+          "md5": "1dff3ed79613210c7128359ec8404a16"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "url": "amper-maven-plugin-download-0.16.0-dev-4736-fork-kof-1-sources.jar",
+          "size": 2187,
+          "sha1": "b7ce944826bd77502b8b1d282b7605c340145926",
+          "md5": "dbc708b5872cd1a9c2b4e775258ae367"
+        }
+      ]
+    }
+  ]
+}
