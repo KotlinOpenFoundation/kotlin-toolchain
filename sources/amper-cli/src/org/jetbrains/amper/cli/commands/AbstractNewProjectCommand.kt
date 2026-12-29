@@ -11,6 +11,7 @@ import com.github.ajalt.clikt.parameters.groups.mutuallyExclusiveOptions
 import com.github.ajalt.clikt.parameters.groups.single
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.flag
+import com.github.ajalt.clikt.parameters.options.help
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.switch
 import com.github.ajalt.clikt.parameters.options.transformAll
@@ -18,20 +19,28 @@ import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.terminal.prompt
 import com.github.ajalt.mordant.terminal.warning
+import org.jetbrains.amper.agentdetection.Agent
+import org.jetbrains.amper.agentdetection.detectAgent
+import org.jetbrains.amper.agentdetection.detectInstalledAgents
 import org.jetbrains.amper.agentdetection.isRunByAgent
+import org.jetbrains.amper.cli.analytics.CliFusReporter
 import org.jetbrains.amper.cli.terminal.interactiveMultiSelectList
 import org.jetbrains.amper.cli.terminal.interactiveSelectList
 import org.jetbrains.amper.cli.terminal.promptBoolean
 import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.cli.widgets.withIndeterminateProgress
-import org.jetbrains.amper.projectwizard.AiAgent
-import org.jetbrains.amper.projectwizard.KotlinMultiplatformTargetPlatform
+import org.jetbrains.amper.fus.schema.FusEvents
+import org.jetbrains.amper.fus.schema.FusNewProjectTargetPlatform
+import org.jetbrains.amper.fus.schema.NewProjectCommand
 import org.jetbrains.amper.projectwizard.DefaultInteractiveKotlinMultiplatformTargets
 import org.jetbrains.amper.projectwizard.GitInitResult
 import org.jetbrains.amper.projectwizard.InvalidProjectIdException
+import org.jetbrains.amper.projectwizard.KotlinMultiplatformTargetPlatform
 import org.jetbrains.amper.projectwizard.checkValidProjectId
 import org.jetbrains.amper.projectwizard.defaultProjectId
 import org.jetbrains.amper.projectwizard.initGitRepository
+import org.jetbrains.amper.projectwizard.supportedAiAgents
+import org.jetbrains.amper.stdlib.collections.mapToSet
 import org.jetbrains.amper.templates.AmperProjectTemplate
 import java.nio.file.Path
 import kotlin.io.path.Path
@@ -45,6 +54,14 @@ private const val KmpLibraryTemplateId = "kotlin-multiplatform-library"
 private const val ProjectIdHelpHint = "See --help for --project-id requirements."
 private const val ProjectIdImpact =
     "Changing it later requires updating source packages, source layout, and platform configuration, so choose carefully."
+
+private val AiAgentCliValues = supportedAiAgents.associateBy { it.slug }
+
+private val AgentInitializationHint = """
+    Always pass `--agent=<your agent name>` (one of ${AiAgentCliValues.keys.joinToString()}; can be repeated. Use `other` for agents not present in the list) when creating the project.
+    This helps with setting up AGENTS.md, skills, MCP servers and other AI features required for smoother development.
+    Only pass the `--no-ai` flag if the user asked explicitly.
+""".trimIndent()
 
 // One hint for all agents. Evaluated through LiteLLM with Claude Code (opus 5.5, medium effort) and Codex
 // (gpt-6.1-sol, medium effort): desktop was added in 47/50 and 49/50 runs respectively.
@@ -69,14 +86,16 @@ private const val ProjectIdRequirements =
  * the flat [cliVisibleTemplates], or as a parameterized Compose Multiplatform application (see
  * [KotlinMultiplatformTargetPlatform]). They only differ in how the target directory is determined (see [resolveTargetDir]).
  */
-internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcommand(name) {
+internal sealed class AbstractNewProjectCommand(name: String) : AmperSubcommand(name) {
     private sealed interface AiConfigurationOption {
         data object NoAi : AiConfigurationOption
-        data class SelectedAgents(val agents: List<AiAgent>) : AiConfigurationOption
+        data class SelectedAgents(val agents: List<Agent>) : AiConfigurationOption
     }
 
     final override fun helpEpilog(context: Context): String = buildString {
         if (isRunByAgent()) {
+            appendLine(AgentInitializationHint)
+            appendLine()
             append(MobileAppHint)
         }
     }
@@ -100,11 +119,12 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
                     "One of: ${KotlinMultiplatformTargetPlatform.byCliValue.keys.joinToString()}.",
         ).choice(KotlinMultiplatformTargetPlatform.byCliValue)
             .transformAll { targets -> NewProjectSource.ComposeTargets(targets.toSet()) },
-        option(
-            "--from-template",
-            help = "Generates the project from the given template instead of the parameterized Compose " +
-                    "Multiplatform flow. One of: ${cliVisibleTemplates.joinToString { it.id }}.",
-        ).choice(cliVisibleTemplates.associateBy { it.id })
+        option("--from-template")
+            .help {
+                "Generates the project from the given template instead of the parameterized Compose " +
+                        "Multiplatform flow. One of: ${cliVisibleTemplates.joinToString { it.id }}."
+            }
+            .choice(cliVisibleTemplates.associateBy { it.id })
             .convert { NewProjectSource.Template(it) },
     ).single()
 
@@ -124,16 +144,16 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
         option(
             "--agent",
             help = "Generate AI configuration only for this agent. Can be repeated. " +
-                    "One of: ${AiAgent.byCliValue.keys.joinToString()}. " +
+                    "One of: ${AiAgentCliValues.keys.joinToString()}. " +
                     "Required in non-interactive mode unless --no-ai is given; " +
                     "in interactive mode, prompts for the agents.",
-        ).choice(AiAgent.byCliValue).transformAll { agents ->
+        ).choice(AiAgentCliValues).transformAll { agents ->
             agents.takeIf { it.isNotEmpty() }?.let(AiConfigurationOption::SelectedAgents)
         },
     ).single()
 
     private val noAi: Boolean get() = aiConfigurationOption == AiConfigurationOption.NoAi
-    private val agentOptions: List<AiAgent>
+    private val agentOptions: List<Agent>
         get() = (aiConfigurationOption as? AiConfigurationOption.SelectedAgents)?.agents.orEmpty()
 
     /**
@@ -179,6 +199,7 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
         }
 
         printSuccessfulCommandConclusion("Project successfully generated")
+        reportProjectCreated(outputDir, mode, agents)
 
         terminal.println()
         printNextSteps(mode, outputDir)
@@ -187,6 +208,38 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
         if (!noAi && mode.configuresComposeHotReloadMcp() && isRunByAgent()) {
             printMcpReloadHintForAgent(outputDir, workingDir)
         }
+    }
+
+    private fun reportProjectCreated(outputDir: Path, mode: NewProjectMode, agents: Set<Agent>) {
+        CliFusReporter.setProject(outputDir)
+        CliFusReporter.log(FusEvents.ProjectCreated) {
+            command = when (this@AbstractNewProjectCommand) {
+                is InitCommand -> NewProjectCommand.Init
+                is NewCommand -> NewProjectCommand.New
+            }
+            templateId = mode.templateId
+            targetPlatforms = when (mode) {
+                is NewProjectMode.KotlinMultiplatformApp -> mode.targets.map { it.toFusTargetPlatform() }
+                is NewProjectMode.FromTemplate -> null
+            }
+            configuredAiAgents = agents.toList()
+            aiEnabled = !noAi
+            gitEnabled = !noGit
+        }
+    }
+
+    /**
+     * Converts a [KotlinMultiplatformTargetPlatform] to its corresponding [FusNewProjectTargetPlatform].
+     *
+     * This mapping is used to bridge between the target platform representations in the CLI and the FUS
+     * (Feature Usage Statistics) system for new project configurations.
+     */
+    private fun KotlinMultiplatformTargetPlatform.toFusTargetPlatform(): FusNewProjectTargetPlatform = when (this) {
+        KotlinMultiplatformTargetPlatform.ANDROID -> FusNewProjectTargetPlatform.Android
+        KotlinMultiplatformTargetPlatform.IOS -> FusNewProjectTargetPlatform.IOS
+        KotlinMultiplatformTargetPlatform.DESKTOP -> FusNewProjectTargetPlatform.Desktop
+        KotlinMultiplatformTargetPlatform.WEB  -> FusNewProjectTargetPlatform.Web
+        KotlinMultiplatformTargetPlatform.SERVER -> FusNewProjectTargetPlatform.Server
     }
 
     /**
@@ -241,15 +294,19 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
         terminal.println("  ${terminal.theme.info("${cd}kotlin build")}")
     }
 
-    private fun resolveAgents(): Set<AiAgent> = when {
+    private fun resolveAgents(): Set<Agent> = when {
         noAi -> []
         agentOptions.isNotEmpty() -> agentOptions.toSet()
-        terminal.terminalInfo.interactive -> terminal.promptForAiAgents()
-        else -> userReadableError(
-            "Please specify which AI agents to configure with --agent " +
-                    "(one of: ${AiAgent.byCliValue.keys.joinToString()}; can be repeated), " +
-                    "or pass --no-ai to skip AI configuration."
+        terminal.terminalInfo.interactive -> terminal.promptForAiAgents(
+            preselected = detectInstalledAgents().mapToSet { if (it in supportedAiAgents) it else Agent.Other }
+                .ifEmpty { [Agent.Other] }
         )
+        else -> {
+            val detectedAgent = detectAgent() ?: return []
+            // When the project is created via agent, it makes sense to initialize the configuration
+            // only for that running agent
+            [detectedAgent.takeIf { it in supportedAiAgents } ?: Agent.Other]
+        }
     }
 
     /**
@@ -347,7 +404,8 @@ internal abstract class AbstractNewProjectCommand(name: String) : AmperSubcomman
     }
 
     private fun promptForFirstScreen(): FirstScreenChoice {
-        val choices = listOf(FirstScreenChoice.ComposeApp) + cliVisibleTemplates.map { FirstScreenChoice.FromTemplate(it) }
+        val choices =
+            listOf(FirstScreenChoice.ComposeApp) + cliVisibleTemplates.map { FirstScreenChoice.FromTemplate(it) }
         return terminal.interactiveSelectList(
             title = "What do you want to create?",
             items = choices,
@@ -382,17 +440,17 @@ internal fun Terminal.promptForKotlinMultiplatformTargets(): Set<KotlinMultiplat
     }
 }
 
-internal fun Terminal.promptForAiAgents(): Set<AiAgent> {
+internal fun Terminal.promptForAiAgents(preselected: Set<Agent>): Set<Agent> {
     val install = promptBoolean("Install AI agent configuration?", default = true)
         ?: throw PrintMessage("Command aborted.")
     if (!install) return []
 
-    var preselected = AiAgent.entries.toSet()
+    var preselected = preselected
     while (true) {
         val selected = interactiveMultiSelectList(
             title = "Please select at least one AI agent using ${theme.info("[Space]")}, " +
                     "and confirm with ${theme.info("[Enter]")}:",
-            items = AiAgent.entries,
+            items = supportedAiAgents,
             nameSelector = { it.displayName },
             preselected = preselected,
             filterable = true,

@@ -67,8 +67,46 @@
               </list>
             </option>
           </RegExpInspectionConfiguration>
+          <RegExpInspectionConfiguration>
+            <option name="description" value="The frontend is reused in other environments, e.g. in the IDE, where the state of a processed file can differ from its state on the disk. The content of such files must be read via FileContentProvider, not directly from the disk." />
+            <option name="name" value="Reading files directly from disk instead of via FileContentProvider (frontend)" />
+            <option name="problemDescriptor" value="Reading the file content directly from the disk can be incorrect in other environments, e.g. in the IDE. Use FileContentProvider instead" />
+            <option name="suppressId" value="USE_FILE_CONTENT_PROVIDER" />
+            <option name="uuid" value="7d5486de-ce7c-36e6-977d-08e81b992da9" />
+            <option name="patterns">
+              <list>
+                <InspectionPattern>
+                  <option name="regExp" value="\breadText\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+                <InspectionPattern>
+                  <option name="regExp" value="\breadBytes\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+                <InspectionPattern>
+                  <option name="regExp" value="\breadLines\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+                <InspectionPattern>
+                  <option name="regExp" value="\binputStream\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+                <InspectionPattern>
+                  <option name="regExp" value="\bFileInputStream\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+                <InspectionPattern>
+                  <option name="regExp" value="Files\.(readString|readAllBytes|readAllLines|newInputStream|newBufferedReader|lines)\(" />
+                  <option name="searchContext" value="ANY" />
+                </InspectionPattern>
+              </list>
+            </option>
+          </RegExpInspectionConfiguration>
         </list>
       </option>
+    </inspection_tool>
+    <inspection_tool class="7d5486de-ce7c-36e6-977d-08e81b992da9" enabled="true" level="WARNING" enabled_by_default="false">
+      <scope name="Frontend production sources" level="WARNING" enabled="true" />
     </inspection_tool>
     <inspection_tool class="HtmlUnknownAttribute" enabled="true" level="WARNING" enabled_by_default="true">
       <option name="myValues">
@@ -98,6 +136,10 @@
         <constraint name="source" nameOfExprType="java\.nio\.Path" exprTypeWithinHierarchy="true" within="" contains="" />
         <constraint name="dest" within="" contains="" />
         <constraint name="options" minCount="0" maxCount="2147483647" within="" contains="" />
+      </replaceConfiguration>
+      <replaceConfiguration name="java.nio.file.Files -&gt; Kotlin extensions" uuid="94630e41-a312-3464-8268-d894f3573e8a" text="Files.readAllLines($path$)" recursive="false" caseInsensitive="true" type="Kotlin" pattern_context="default" reformatAccordingToStyle="true" shortenFQN="true" replacement="$path$.readLines()">
+        <constraint name="__context__" within="" contains="" />
+        <constraint name="path" within="" contains="" />
       </replaceConfiguration>
       <replaceConfiguration name="Java APIs can be replaced with Kotlin's Path() factory function" uuid="e88dcf87-da60-3e00-87c8-fed9137c289b" description="The Java Path-related APIs can be replaced with more idiomatic Kotlin APIs" suppressId="JAVA_PATH_CAN_BE_KOTLIN" text="Path.of($paths$)" recursive="false" caseInsensitive="true" type="Kotlin" pattern_context="default" reformatAccordingToStyle="true" shortenFQN="true" replacement="kotlin.io.path.Path($paths$)">
         <constraint name="__context__" within="" contains="" />

@@ -4,8 +4,7 @@
 
 package org.jetbrains.amper.frontend.helpers
 
-import com.intellij.openapi.vfs.VirtualFile
-import org.jetbrains.amper.frontend.FrontendPathResolver
+import org.jetbrains.amper.frontend.FileContentProvider
 import org.jetbrains.amper.frontend.aomBuilder.readWithTemplates
 import org.jetbrains.amper.frontend.contexts.Contexts
 import org.jetbrains.amper.frontend.contexts.DefaultInheritance
@@ -19,12 +18,12 @@ import org.jetbrains.amper.frontend.tree.TreeNode
 import org.jetbrains.amper.frontend.tree.TreeRefiner
 import org.jetbrains.amper.frontend.tree.jsonDump
 import org.jetbrains.amper.frontend.tree.mergeTrees
+import org.jetbrains.amper.frontend.tree.reading.YamlDocumentsCache
 import org.jetbrains.amper.frontend.tree.reading.readTree
 import org.jetbrains.amper.frontend.types.SchemaTypingContext
 import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
 import org.jetbrains.amper.problems.reporting.ProblemReporter
-import org.jetbrains.amper.test.golden.trimTrailingWhitespacesAndEmptyLines
 import java.nio.file.Path
 import kotlin.io.path.absolute
 import kotlin.test.assertNotNull
@@ -67,7 +66,7 @@ fun FrontendTestCaseBase.testRefineModule(
  */
 fun FrontendTestCaseBase.testRefineModuleWithTemplates(
     caseName: String,
-    selectedContexts: (VirtualFile) -> Contexts,
+    selectedContexts: (Path) -> Contexts,
     types: SchemaTypingContext = SchemaTypingContext(),
     expectPostfix: String = ".result.json",
 ) = TreeTestRun(
@@ -84,17 +83,16 @@ fun FrontendTestCaseBase.testRefineModuleWithTemplates(
  */
 fun FrontendTestCaseBase.readModuleWithTemplatesAndGetProblems(
     caseName: String,
-    selectedContexts: (VirtualFile) -> Contexts,
+    selectedContexts: (Path) -> Contexts,
     types: SchemaTypingContext = SchemaTypingContext(),
 ): List<BuildProblem> {
     val problemReporter = CollectingProblemReporter()
-    val pathResolver = TestFrontendPathResolver()
+    val contentProvider = testFileContentProvider()
     val inputPath = base.resolve("$caseName.yaml").absolute()
-    val inputVirtual = pathResolver.loadVirtualFile(inputPath)
-    val root = AmperFrontendProjectRoot(pathResolver.loadVirtualFile(base))
-    val _ = context(problemReporter, pathResolver, types, root) {
+    val root = AmperFrontendProjectRoot(base.absolute())
+    val _ = context(problemReporter, contentProvider, types, root) {
         val treeBuilder = readAndRefineModuleWithTemplates(selectedContexts)
-        treeBuilder(inputVirtual)
+        treeBuilder(inputPath)
     }
     return problemReporter.problems
 }
@@ -131,9 +129,8 @@ internal open class TreeTestRun(
     protected val diagnostics get() = problemReporter.problems
 
     protected fun doReadTree(inputPath: Path): TreeNode {
-        val inputVirtual = pathResolver.loadVirtualFile(inputPath)
-        val readTree = context(problemReporter, pathResolver, types, projectContext.projectRoot) {
-            treeBuilder(inputVirtual)
+        val readTree = context(problemReporter, contentProvider, types, projectContext.projectRoot) {
+            treeBuilder(inputPath)
         }
         assertNotNull(readTree)
         return readTree
@@ -142,12 +139,12 @@ internal open class TreeTestRun(
     override fun getInputContent(): String {
         val readTree = doReadTree(inputPath)
         assertNoReportedErrors()
-        return readTree.jsonDump(base.absolute()) { dumpPathContexts || it !is PathCtx }
+        return readTree.jsonDump(goldenFilesDir.absolute()) { dumpPathContexts || it !is PathCtx }
     }
 }
 
 internal typealias TreeBuilderFunction =
-        context(ProblemReporter, SchemaTypingContext, FrontendPathResolver, AmperFrontendProjectRoot) (VirtualFile)
+        context(ProblemReporter, SchemaTypingContext, FileContentProvider, AmperFrontendProjectRoot) (Path)
         -> TreeNode
 
 /**
@@ -156,7 +153,7 @@ internal typealias TreeBuilderFunction =
  * 2. Marks the PSI text with diagnostics.
  * 3. Compares the result with input.
  */
-internal open class DiagnosticsTreeTestRun(
+internal class DiagnosticsTreeTestRun(
     caseName: String,
     testCase: FrontendTestCaseBase,
     types: SchemaTypingContext,
@@ -170,10 +167,8 @@ internal open class DiagnosticsTreeTestRun(
         // Read tree to fill the diagnostics
         doReadTree(inputPath)
 
-        val virtualFile = pathResolver.loadVirtualFile(inputPath)
-        val psiFile = pathResolver.toPsiFile(virtualFile) ?: fail("PSI file for $inputPath not found")
-        return annotateTextWithDiagnostics(inputPath, psiFile.text, diagnostics) { it }
-            .trimTrailingWhitespacesAndEmptyLines()
+        val clearedText = contentProvider.getContent(inputPath) ?: fail("No content for $inputPath")
+        return annotateTextWithDiagnostics(inputPath, clearedText, diagnostics) { it }
     }
 }
 
@@ -181,34 +176,38 @@ context(types: SchemaTypingContext)
 private val ModuleDeclaration get() = types.moduleDeclaration
 
 // Helper function to just read the module.
-internal val readModule: TreeBuilderFunction = { readTree(it, ModuleDeclaration) }
+internal val readModule: TreeBuilderFunction = { readTree(it, ModuleDeclaration, yamlCache = YamlDocumentsCache()) }
 
 // Helper function read the module and refine it with selected contexts.
 internal fun readAndRefineModule(
     contexts: Contexts,
     withDefaults: Boolean = false,
 ): TreeBuilderFunction = {
-    val minimalModule = checkNotNull(tryReadMinimalModule(it)) { "Failed to read minimal module for $it" }
-    val tree = readTree(it, ModuleDeclaration)
-    val refiner = TreeRefiner(
-        contextComparator = minimalModule.platformsInheritance + MainTestInheritance + DefaultInheritance,
-    )
-    refiner.refineTree(tree, contexts, withDefaults = withDefaults)
+    context(YamlDocumentsCache()) {
+        val minimalModule = checkNotNull(tryReadMinimalModule(it)) { "Failed to read minimal module for $it" }
+        val tree = readTree(it, ModuleDeclaration)
+        val refiner = TreeRefiner(
+            contextComparator = minimalModule.platformsInheritance + MainTestInheritance + DefaultInheritance,
+        )
+        refiner.refineTree(tree, contexts, withDefaults = withDefaults)
+    }
 }
 
 // Helper function read the module with templates and refine it with selected contexts.
-internal fun readAndRefineModuleWithTemplates(contexts: (VirtualFile) -> Contexts): TreeBuilderFunction = { file ->
-    val minimalModule = checkNotNull(tryReadMinimalModule(file)) { "Failed to read minimal module for $file" }
-    val templateResult = readWithTemplates(
-        file = file,
-        fileDeclaration = contextOf<SchemaTypingContext>().moduleDeclaration,
-    )
-    val resultTree = mergeTrees(templateResult.trees)
-    val pathInheritance = PathInheritance(
-        templateGraph = templateResult.templateGraph,
-        rootPath = file.toNioPath(),
-    )
-    val combinedInheritance =
-        minimalModule.platformsInheritance + pathInheritance + MainTestInheritance + DefaultInheritance
-    TreeRefiner(combinedInheritance).refineTree(resultTree, contexts(file), withDefaults = false)
+internal fun readAndRefineModuleWithTemplates(contexts: (Path) -> Contexts): TreeBuilderFunction = { file ->
+    context(YamlDocumentsCache()) {
+        val minimalModule = checkNotNull(tryReadMinimalModule(file)) { "Failed to read minimal module for $file" }
+        val templateResult = readWithTemplates(
+            file = file,
+            fileDeclaration = contextOf<SchemaTypingContext>().moduleDeclaration,
+        )
+        val resultTree = mergeTrees(templateResult.trees)
+        val pathInheritance = PathInheritance(
+            templateGraph = templateResult.templateGraph,
+            rootPath = file,
+        )
+        val combinedInheritance =
+            minimalModule.platformsInheritance + pathInheritance + MainTestInheritance + DefaultInheritance
+        TreeRefiner(combinedInheritance).refineTree(resultTree, contexts(file), withDefaults = false)
+    }
 }

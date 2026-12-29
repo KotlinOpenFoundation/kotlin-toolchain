@@ -13,8 +13,10 @@ apply:
   - //sources/used-in-kotlin-notebook.module-template.yaml
 
 dependencies:
+  - //sources/libraries/compress
   - //sources/libraries/concurrency
   - //sources/libraries/gradle-module-metadata
+  - //sources/libraries/kotlin-archive
   - //sources/libraries/kotlin-project-structure-metadata
   - //sources/libraries/nio-filechannels
   - //sources/libraries/maven-central-configuration
@@ -33,6 +35,7 @@ test-dependencies:
   - //sources/libraries/stdlib-extended
   - $libs.opentelemetry.sdkTesting
   - $libs.system.stubs.jupiter
+  - $kotlin.reflect
 
 settings:
   jvm:

@@ -4,23 +4,26 @@
 
 package org.jetbrains.amper.frontend.helpers
 
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.amper.frontend.aomBuilder.readProjectModel
 import org.jetbrains.amper.problems.reporting.BuildProblem
-import org.jetbrains.amper.test.golden.trimTrailingWhitespacesAndEmptyLines
 import java.io.File
+import kotlin.io.path.absolutePathString
 import kotlin.io.path.div
-import kotlin.io.path.pathString
+import kotlin.test.fail
 
 fun FrontendTestCaseBase.diagnosticsTest(
     caseName: String,
     additionalFiles: List<String> = emptyList(),
+    adjustCtx: TestProjectContext.() -> Unit = {},
     additionalProblemChecks: (List<BuildProblem>) -> Unit = {},
-) = DiagnosticsTestRun(caseName, this, additionalFiles, additionalProblemChecks).doTest()
+) = DiagnosticsTestRun(caseName, this, additionalFiles, adjustCtx, additionalProblemChecks).doTest()
 
-class DiagnosticsTestRun(
+private class DiagnosticsTestRun(
     caseName: String,
-    testCase: FrontendTestCaseBase,
+    private val testCase: FrontendTestCaseBase,
     private val additionalPaths: List<String>,
+    private val adjustCtx: TestProjectContext.() -> Unit,
     private val additionalProblemChecks: (List<BuildProblem>) -> Unit,
 ) : FrontendTest(caseName, testCase) {
 
@@ -32,21 +35,21 @@ class DiagnosticsTestRun(
     }
 
     override fun getInputContent(): String {
-        // Fix paths, so they will point to the resources.
-        val inputFile = pathResolver.loadVirtualFile(inputPath)
-        val cleared = pathResolver.toPsiFile(inputFile)!!.text
-        val additionalModules = additionalPaths.map { pathResolver.loadVirtualFile((base / it)) }
+        val cleared = contentProvider.getContent(inputPath) ?: fail("No content for $inputPath")
+        val additionalModules = additionalPaths.map { goldenFilesDir / it }
 
-        with(problemReporter) {
-            val moduleFiles = listOf(inputFile).plus(additionalModules).sortedBy { it.path }
-            projectContext.copy(amperModuleFiles = moduleFiles)
-                .readProjectModel(pluginData = emptyList(), mavenPluginXmls = emptyList())
+        // We only need to collect the diagnostics
+        val _ = context(problemReporter) {
+            val moduleFiles = listOf(inputPath).plus(additionalModules).sorted()
+            runBlocking {
+                projectContext.copy(amperModuleFiles = moduleFiles)
+                    .apply(adjustCtx)
+                    .readProjectModel(pluginData = emptyList(), mavenPluginXmls = emptyList())
+            }
         }
 
-        // Collect errors.
-        val annotated = annotateTextWithDiagnostics(inputPath, cleared, problemReporter.problems) {
-            it.replace(buildDir.pathString + File.separator, "")
+        return annotateTextWithDiagnostics(inputPath, cleared, problemReporter.problems) {
+            it.replace(testCase.testProjectDir.absolutePathString() + File.separator, "")
         }
-        return annotated.trimTrailingWhitespacesAndEmptyLines()
     }
 }

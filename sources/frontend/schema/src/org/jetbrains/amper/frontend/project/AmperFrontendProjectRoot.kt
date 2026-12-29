@@ -4,16 +4,11 @@
 
 package org.jetbrains.amper.frontend.project
 
-import com.intellij.openapi.vfs.VirtualFile
 import java.nio.file.Path
 
 /**
  * A holder-class for the project root path in the frontend.
- *
- * Both [virtualFile] and [path] are available.
  */
 class AmperFrontendProjectRoot(
-    val virtualFile: VirtualFile,
-) {
-    val path: Path = virtualFile.toNioPath()
-}
+    val path: Path,
+)

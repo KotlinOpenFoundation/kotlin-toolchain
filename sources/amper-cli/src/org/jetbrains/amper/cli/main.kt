@@ -4,23 +4,33 @@
 
 package org.jetbrains.amper.cli
 
-import com.github.ajalt.clikt.command.SuspendingCliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.parsers.CommandLineParser
 import com.github.ajalt.mordant.markdown.Markdown
 import com.github.ajalt.mordant.terminal.Terminal
 import io.ktor.util.logging.*
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import org.jetbrains.amper.cli.analytics.CliFusReporter
+import org.jetbrains.amper.cli.analytics.runAndReportFusCommandResult
+import org.jetbrains.amper.cli.analytics.toInvokedCommand
 import org.jetbrains.amper.cli.commands.LogsDirAwareInternalError
 import org.jetbrains.amper.cli.commands.RootCommand
 import org.jetbrains.amper.cli.logging.withoutConsoleLogging
+import org.jetbrains.amper.cli.shutdown.CliShutdownManager
 import org.jetbrains.amper.cli.telemetry.TelemetryEnvironment
 import org.jetbrains.amper.cli.terminal.createMordantTerminal
+import org.jetbrains.amper.concurrency.use
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.system.info.SystemInfo
+import org.jetbrains.amper.system.info.exitCodeForCtrlC
 import org.jetbrains.amper.telemetry.setListAttribute
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
 import org.slf4j.LoggerFactory
 import java.lang.management.ManagementFactory
+import kotlin.coroutines.cancellation.CancellationException
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.system.exitProcess
@@ -62,7 +72,17 @@ suspend fun main(args: Array<String>) {
                 val rootCommand = spanBuilder("Initialize CLI command definitions").use {
                     RootCommand()
                 }
-                rootCommand.mainWithTelemetry(args)
+                coroutineScope {
+                    rootCommand.commandChainExecutionScope = this
+                    CliShutdownManager.registerCleanup("Canceling & awaiting dangling coroutines") {
+                        rootCommand.commandChainExecutionScope.coroutineContext.job.cancelAndJoin()
+                    }
+                    // The FUS reporter must be closed inside this scope, because closing it cancels its coroutines,
+                    // which are children of this scope. Otherwise, this scope would wait for them forever.
+                    CliFusReporter.use {
+                        rootCommand.mainWithTelemetry(args)
+                    }
+                }
             }
     } catch (e: ExitProcessButCloseTelemetrySpansException) {
         exitProcess(e.exitCode)
@@ -76,6 +96,12 @@ suspend fun main(args: Array<String>) {
             printInternalError(effectiveException, e.logsDir)
             exitProcess(1)
         }
+    } catch (_: CancellationException) {
+        // We reach this place when the CliShutdownManager cancels the commandChainExecutionScope (which makes the scope
+        // above rethrow the cancellation exception). We should just terminate gracefully in this case.
+        // This happens when the user presses Ctrl+C while the terminal is not in raw mode (we don't capture the Ctrl+C
+        // and the regular SIGINT signal terminates the JVM without exception).
+        exitProcess(SystemInfo.CurrentHost.family.exitCodeForCtrlC)
     } catch (e: Exception) {
         printInternalError(e, logsDir = null)
         exitProcess(1)
@@ -87,19 +113,24 @@ suspend fun main(args: Array<String>) {
  */
 // This implementation is inlined from CoreSuspendingCliktCommand.main() and CommandLineParser.main()
 // to isolate the parsing of CLI arguments for telemetry purposes.
-private suspend fun SuspendingCliktCommand.mainWithTelemetry(args: Array<String>) {
+private suspend fun RootCommand.mainWithTelemetry(args: Array<String>) {
     val command = this
     val result = spanBuilder("Parse CLI arguments").use { span ->
         CommandLineParser.parse(command, args.asList()).also { r ->
             span.setListAttribute("errors", r.invocation.errors.map { it.toString() })
         }
     }
+    val invokedCommand = result.invocation.toInvokedCommand()
+    command.invokedCommand = invokedCommand
+
     spanBuilder("Run command")
-        .setAttribute("command", result.invocation.command.commandName)
-        .setListAttribute("subcommands", result.invocation.subcommandInvocations.map { it.command.commandName })
+        .setAttribute("command", invokedCommand?.name ?: "(root)")
+        .setListAttribute("subcommands", invokedCommand?.subcommands ?: [])
         .use {
             try {
-                CommandLineParser.run(result.invocation) { it.run() }
+                runAndReportFusCommandResult(invokedCommand) {
+                    CommandLineParser.run(result.invocation) { it.run() }
+                }
             } catch (e: CliktError) {
                 command.echoFormattedHelp(e)
 

@@ -22,6 +22,7 @@ import kotlin.contracts.contract
 
 context(session: KaSession)
 internal fun KtModifierListOwner.getAnnotation(annotation: ClassId): KtAnnotationEntry? = annotationEntries.find {
+    @Suppress("DEPRECATION")  // We still need this for 2.4.20 Binary compatibility
     with(session) { it.typeReference?.type?.isClassType(annotation) } == true
 }
 

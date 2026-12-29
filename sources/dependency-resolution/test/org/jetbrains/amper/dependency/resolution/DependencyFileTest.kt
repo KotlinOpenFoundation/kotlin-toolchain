@@ -4,6 +4,7 @@
 
 package org.jetbrains.amper.dependency.resolution
 
+import org.jetbrains.amper.dependency.resolution.diagnostics.Message
 import org.jetbrains.amper.dependency.resolution.diagnostics.PlatformsAreNotSupported
 import org.jetbrains.amper.dependency.resolution.diagnostics.Severity
 import org.jetbrains.amper.dependency.resolution.diagnostics.detailedMessage
@@ -63,10 +64,10 @@ class DependencyFileTest: BaseDRTest() {
             target.parent.createDirectories()
             Path("testData/metadata/json/module/$name").copyTo(target)
 
-            val dependencyFile = getDependencyFile(dependency, extension = extension)
-            assertTrue(dependencyFile.getPath()!!.startsWith(gradleLocalPath) )
+            val dependencyFile = dependency.getDependencyFile(extension = extension)
+            assertTrue(dependencyFile.getOrResolvePath()!!.startsWith(gradleLocalPath) )
 
-            val downloaded = dependencyFile.getPath()?.exists() == true
+            val downloaded = dependencyFile.getOrResolvePath()?.exists() == true
             val hasMatchingChecksum = dependencyFile.isDownloadedWithVerification(settings = context.settings)
             assertTrue(dependency.messages.isEmpty(), "There must be no messages: ${dependency.messages}")
             assertTrue(downloaded, "File must be downloaded as it was created above")
@@ -88,7 +89,7 @@ class DependencyFileTest: BaseDRTest() {
                 "com.fasterxml.jackson.module", "jackson-module-kotlin", "2.15.2"
             )
             dependency.resolveChildren(context, ResolutionLevel.NETWORK)
-            dependency.downloadDependencies(context)
+            dependency.downloadDependencies(context, ResolutionLevel.NETWORK)
 
             dependency.verifyOwnMessages()
         }
@@ -143,7 +144,7 @@ class DependencyFileTest: BaseDRTest() {
             target.writeText(content)
 
             assertEquals(
-                target, dependencyFile.getPath(),
+                target, dependencyFile.getOrResolvePath(),
                 "The stored file must be resolved from the gradle layout afterwards"
             )
             assertTrue(
@@ -168,7 +169,7 @@ class DependencyFileTest: BaseDRTest() {
                 "org.junit.jupiter", "junit-jupiter-api", "9999"
             )
             dependency.resolveChildren(context, ResolutionLevel.NETWORK)
-            dependency.downloadDependencies(context)
+            dependency.downloadDependencies(context, ResolutionLevel.NETWORK)
             val messages = dependency.messages.defaultFilterMessages()
             assertEquals(
                 setOf("Unable to resolve dependency org.junit.jupiter:junit-jupiter-api:9999"),
@@ -204,7 +205,7 @@ class DependencyFileTest: BaseDRTest() {
                 "org.junit.jupiter", "junit-jupiter-api", "9999"
             )
             dependency.resolveChildren(context, ResolutionLevel.LOCAL)
-            dependency.downloadDependencies(context)
+            dependency.downloadDependencies(context, ResolutionLevel.LOCAL)
             val messages = dependency.messages.defaultFilterMessages().map { it.message }.toSet()
             assertEquals(
                 setOf("Unable to resolve dependency org.junit.jupiter:junit-jupiter-api:9999"),
@@ -238,21 +239,27 @@ class DependencyFileTest: BaseDRTest() {
             resolver.buildGraph(root)
             resolver.downloadDependencies(root)
 
-            root.distinctBfsSequence().forEach {
-                if (it is MavenDependencyNode && it.module.startsWith("skiko-awt")) {
-                    val messages = it.messages.defaultFilterMessages()
-                    assertEquals(
-                        1, messages.size,
-                        "Expected exactly one error message instead of ${messages.size}: $messages"
-                    )
-                    val message = assertIs<PlatformsAreNotSupported>(messages.single(), "Unexpected error message")
-                    assertEquals(setOf(ResolutionPlatform.MACOS_ARM64), message.unsupportedPlatforms)
-                    assertEquals(setOf(ResolutionPlatform.JVM, ResolutionPlatform.ANDROID), message.supportedPlatforms)
-                } else {
-                    it.verifyOwnMessages()
-                }
-            }
+            // The declared JVM-only library doesn't support macosArm64
+            assertMacosArm64IsNotSupported(root.messages)
+
+            // Its JVM-only dependency org.jetbrains.skiko:skiko-awt published with Gradle metadata
+            // doesn't support macosArm64 either, it is reported even though it is a transitive dependency (as in Gradle)
+            val skikoAwt = root.distinctBfsSequence()
+                .filterIsInstance<MavenDependencyNode>()
+                .single { it.module == "skiko-awt" }
+            assertMacosArm64IsNotSupported(skikoAwt.messages)
+
+            root.distinctBfsSequence()
+                .filter { it != root && it != skikoAwt }
+                .forEach { it.verifyOwnMessages() }
         }
+    }
+
+    private fun assertMacosArm64IsNotSupported(messages: List<Message>) {
+        val errors = messages.defaultFilterMessages()
+        val error = assertIs<PlatformsAreNotSupported>(errors.singleOrNull(), "Expected exactly one error message: $errors")
+        assertEquals(setOf(ResolutionPlatform.MACOS_ARM64), error.requestedUnsupportedPlatforms)
+        assertEquals(setOf(ResolutionPlatform.JVM, ResolutionPlatform.ANDROID), error.supportedPlatforms)
     }
 
     @Test
@@ -385,10 +392,10 @@ class DependencyFileTest: BaseDRTest() {
             val errors = dependency.messages.filter { it.severity == Severity.ERROR }
             assertTrue(errors.isEmpty(), "There must be no errors: $errors")
 
-            val dependencyFile = getDependencyFile(dependency, extension = "jar")
-            assertTrue(dependencyFile.getPath()!!.startsWith(mavenLocalPath))
+            val dependencyFile = dependency.getDependencyFile(extension = "jar")
+            assertTrue(dependencyFile.getOrResolvePath()!!.startsWith(mavenLocalPath))
 
-            val downloaded = dependencyFile.getPath()?.exists() == true
+            val downloaded = dependencyFile.getOrResolvePath()?.exists() == true
             val hasMatchingChecksum = dependencyFile.isDownloadedWithVerification(settings = context.settings)
             assertTrue(downloaded, "File must be downloaded as it was created above")
             assertTrue(hasMatchingChecksum, "File must have matching checksum as it was created above")
@@ -419,12 +426,11 @@ class DependencyFileTest: BaseDRTest() {
 
         Resolver().downloadDependencies(dependencyNode)
 
-        val dependencyFile = DependencyFileImpl(
-            dependencyNode.dependency, dependencyNode.dependency.coordinates.getNameWithoutExtension(), "jar")
-        val path = dependencyFile.getPath()!!
+        val dependencyFile = dependencyNode.dependency.getDependencyFile(extension = "jar")
+        val path = dependencyFile.getOrResolvePath()!!
         assertTrue(path.startsWith(mavenLocalPath))
 
-        val downloaded = dependencyFile.getPath()?.exists() == true
+        val downloaded = dependencyFile.getOrResolvePath()?.exists() == true
         val hasMatchingChecksum = dependencyFile.isDownloadedWithVerification(settings = dependencyNode.context.settings)
         assertTrue(downloaded, "File must have been downloaded")
         assertTrue(hasMatchingChecksum, "File must have matching checksum as it was just downloaded")
@@ -473,11 +479,11 @@ class DependencyFileTest: BaseDRTest() {
 
             Resolver().downloadDependencies(dependencyNode)
 
-            val dependencyFile = getDependencyFile(dependencyNode.dependency, extension = "module")
-            val path = dependencyFile.getPath()!!
+            val dependencyFile = dependencyNode.dependency.getDependencyFile(extension = "module")
+            val path = dependencyFile.getOrResolvePath()!!
             assertTrue(path.startsWith(mavenLocalPath))
 
-            val downloaded = dependencyFile.getPath()?.exists() == true
+            val downloaded = dependencyFile.getOrResolvePath()?.exists() == true
             val hasMatchingChecksum = dependencyFile.isDownloadedWithVerification(settings = context.settings)
             assertTrue(downloaded, "File must have be downloaded")
             assertTrue(hasMatchingChecksum, "File must have matching checksum as it was just downloaded")
@@ -490,7 +496,7 @@ class DependencyFileTest: BaseDRTest() {
             val dependencyNodeDuplicate = MavenDependencyNodeWithContext(context,
                 MavenDependencyImpl(context.settings, "org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.7.3")
             )
-            val dependencyFileDuplicate = getDependencyFile(dependencyNodeDuplicate.dependency, extension = "module")
+            val dependencyFileDuplicate = dependencyNodeDuplicate.dependency.getDependencyFile(extension = "module")
 
             // Check that the artifact was not successfully re-downloaded during LOCAL run
             Resolver().buildGraph(dependencyNodeDuplicate, level = ResolutionLevel.LOCAL)
@@ -523,10 +529,10 @@ class DependencyFileTest: BaseDRTest() {
             val errors = dependency.messages.filter { it.severity == Severity.ERROR }
             assertTrue(errors.isEmpty(), "There must be no errors: $errors")
 
-            val dependencyFile = getDependencyFile(dependency, "${dependency.coordinates.getNameWithoutExtension()}-all", "jar")
-            assertTrue(dependencyFile.getPath()!!.startsWith(mavenLocalPath))
+            val dependencyFile = dependency.getDependencyFile("${dependency.coordinates.getNameWithoutExtension()}-all", "jar")
+            assertTrue(dependencyFile.getOrResolvePath()!!.startsWith(mavenLocalPath))
 
-            val downloaded = dependencyFile.getPath()?.exists() == true
+            val downloaded = dependencyFile.getOrResolvePath()?.exists() == true
             val hasMatchingChecksum = dependencyFile.isDownloadedWithVerification(settings = context.settings)
             assertTrue(downloaded, "File must be downloaded as it was created above")
             assertTrue(hasMatchingChecksum, "File must have matching checksum as it was created above")
@@ -565,7 +571,7 @@ class DependencyFileTest: BaseDRTest() {
                 "Unexpected list of resolved source sets"
             )
 
-            val sourceSetFiles = dependency.files().associate { it.kmpSourceSet!! to it.getPath()!! }
+            val sourceSetFiles = dependency.files().associate { it.kmpSourceSet!! to it.getOrResolvePath()!! }
 
             // check sourceSet files content validity
             sourceSetFiles.forEach {
@@ -742,7 +748,7 @@ class DependencyFileTest: BaseDRTest() {
                 "com.mohamedrejeb.calf", "calf-cupertino-icons-iosarm64", "0.13.0"
             )
             dependency.resolveChildren(context, ResolutionLevel.NETWORK)
-            dependency.downloadDependencies(context)
+            dependency.downloadDependencies(context, ResolutionLevel.NETWORK)
             dependency.verifyOwnMessages()
 
             assertEquals(
@@ -751,7 +757,7 @@ class DependencyFileTest: BaseDRTest() {
                 "KMP resources of the library must be resolved"
             )
             assertTrue(
-                dependency.kmpResourcesFiles.all { it.getPath()?.exists() == true },
+                dependency.kmpResourcesFiles.all { it.getOrResolvePath()?.exists() == true },
                 "KMP resources of the library must be downloaded"
             )
             assertTrue(
@@ -759,5 +765,48 @@ class DependencyFileTest: BaseDRTest() {
                 "KMP resources must not be returned among the files of the library"
             )
         }
+    }
+
+    /**
+     * A LOCAL resolution of a fresh dependency picks up the KMP resources archive downloaded by a previous
+     * full resolution: the archive is resolved to the existing local file.
+     */
+    @Test
+    fun `local resolution picks up kmp resources downloaded before`() = runDrTest {
+        fun freshDependency(context: Context) = MavenDependencyImpl(
+            context.settings,
+            "com.mohamedrejeb.calf", "calf-cupertino-icons-iosarm64", "0.13.0",
+        )
+
+        fun freshContext() = Context {
+            platforms = setOf(ResolutionPlatform.IOS_ARM64)
+            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL)
+            cache = {
+                amperCache = amperPath
+                localRepository = mavenLocalRepository()
+                readOnlyExternalRepositories = emptyList()
+            }
+        }
+
+        val networkContext = freshContext()
+        val networkDependency = freshDependency(networkContext)
+        networkDependency.resolveChildren(networkContext, ResolutionLevel.NETWORK)
+        networkDependency.downloadDependencies(networkContext, ResolutionLevel.NETWORK)
+        val networkResources = networkDependency.kmpResourcesFiles.single().resolvedPath
+        assertNotNull(networkResources, "The KMP resources must be resolved by the full resolution")
+        assertTrue(networkResources.exists(), "The KMP resources must be downloaded by the full resolution")
+
+        val localContext = freshContext()
+        val localDependency = freshDependency(localContext)
+        localDependency.resolveChildren(localContext, ResolutionLevel.LOCAL)
+        localDependency.downloadDependencies(localContext, ResolutionLevel.LOCAL)
+        val localResources = localDependency.kmpResourcesFiles.single().resolvedPath
+        assertEquals(
+            networkResources,
+            localResources,
+            "The LOCAL resolution must resolve the KMP resources to the file downloaded before",
+        )
+        assertTrue(localResources?.exists() == true,
+            "The LOCAL resolution must resolve the KMP resources to an existing local file")
     }
 }

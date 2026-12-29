@@ -16,7 +16,7 @@ import org.jetbrains.amper.cli.test.utils.assertStdoutDoesNotContain
 import org.jetbrains.amper.cli.test.utils.assertWarnings
 import org.jetbrains.amper.cli.test.utils.getTaskOutputPath
 import org.jetbrains.amper.cli.test.utils.runSlowTest
-import org.jetbrains.amper.core.extract.extractZip
+import org.jetbrains.amper.core.extract.extractFileToLocation
 import org.jetbrains.amper.frontend.schema.Checksum
 import org.jetbrains.amper.frontend.schema.DefaultVersions
 import org.jetbrains.amper.stdlib.hashing.hash
@@ -225,49 +225,25 @@ class PublishCommandTest : CliTestBase() {
     }
 
     @Test
-    fun `publish to maven local (with signing)`() = runSlowTest {
+    fun `publish to maven local skips signing`() = runSlowTest {
         val mavenLocalForTest = createTempMavenLocalDir()
         val groupDir = mavenLocalForTest.resolve("amper/test/jvm-publish-with-signing")
 
-        val openPgpApi = BcOpenPGPApi()
-        val testPgpKey = openPgpApi.generateKey().signOnlyKey().build()
-
+        // No signing key is provided on purpose: signing must not even be attempted for maven local
         runCli(
             projectDir = testProject("jvm-publish-with-signing"),
             "publish", "mavenLocal",
             amperJvmArgs = listOf(mavenRepoLocalJvmArg(mavenLocalForTest)),
-            configureEnvironment = { put("KOTLIN_TOOLCHAIN_SIGNING_KEY", testPgpKey.toAsciiArmoredString()) },
         )
 
         groupDir.assertContainsRelativeFiles(
             "artifactName/2.2/_remote.repositories",
             "artifactName/2.2/artifactName-2.2-javadoc.jar",
-            "artifactName/2.2/artifactName-2.2-javadoc.jar.asc",
             "artifactName/2.2/artifactName-2.2-sources.jar",
-            "artifactName/2.2/artifactName-2.2-sources.jar.asc",
             "artifactName/2.2/artifactName-2.2.jar",
-            "artifactName/2.2/artifactName-2.2.jar.asc",
             "artifactName/2.2/artifactName-2.2.module",
-            "artifactName/2.2/artifactName-2.2.module.asc",
             "artifactName/2.2/artifactName-2.2.pom",
-            "artifactName/2.2/artifactName-2.2.pom.asc",
             "artifactName/maven-metadata-local.xml",
-        )
-
-        assertSignatureIsValid(
-            dataFile = groupDir.resolve("artifactName/2.2/artifactName-2.2.jar"),
-            signatureFile = groupDir.resolve("artifactName/2.2/artifactName-2.2.jar.asc"),
-            verificationCertificate = testPgpKey,
-        )
-        assertSignatureIsValid(
-            dataFile = groupDir.resolve("artifactName/2.2/artifactName-2.2-sources.jar"),
-            signatureFile = groupDir.resolve("artifactName/2.2/artifactName-2.2-sources.jar.asc"),
-            verificationCertificate = testPgpKey,
-        )
-        assertSignatureIsValid(
-            dataFile = groupDir.resolve("artifactName/2.2/artifactName-2.2.pom"),
-            signatureFile = groupDir.resolve("artifactName/2.2/artifactName-2.2.pom.asc"),
-            verificationCertificate = testPgpKey,
         )
     }
 
@@ -287,7 +263,7 @@ class PublishCommandTest : CliTestBase() {
             .resolve("jvm-publish-with-signing-central-bundle.zip")
 
         val bundleDir = tempRoot.resolve("jvm-publish-with-signing-central-bundle").also { it.createDirectories() }
-        extractZip(zipBundle, bundleDir, stripRoot = false)
+        extractFileToLocation(zipBundle, bundleDir)
 
         val groupDir = bundleDir.resolve("amper/test/jvm-publish-with-signing")
         groupDir.assertContainsRelativeFiles(
@@ -331,6 +307,64 @@ class PublishCommandTest : CliTestBase() {
     }
 
     @Test
+    fun `prepare maven central bundle signed with an explicitly selected signing subkey`() = runSlowTest {
+        val openPgpApi = BcOpenPGPApi()
+        // A sign-and-certify primary key AND a signing subkey: both could sign, so one must be selected explicitly.
+        val testPgpKey = openPgpApi.generateKey().signOnlyKey().addSigningSubkey().build()
+        val signingSubkey = testPgpKey.signingKeys.single { !it.isPrimaryKey }
+
+        val result = runCli(
+            projectDir = testProject("jvm-publish-with-signing"),
+            "package", "--format=maven-central-bundle",
+            configureEnvironment = {
+                put("KOTLIN_TOOLCHAIN_SIGNING_KEY", testPgpKey.toAsciiArmoredString())
+                // the long key ID form, as printed by `gpg --list-keys --keyid-format=long`
+                put("KOTLIN_TOOLCHAIN_SIGNING_KEY_ID", signingSubkey.keyIdentifier.keyId.toHexString())
+            },
+        )
+
+        val zipBundle = result
+            .getTaskOutputPath(":jvm-publish-with-signing:prepareMavenCentralBundle")
+            .resolve("jvm-publish-with-signing-central-bundle.zip")
+
+        val bundleDir = tempRoot.resolve("jvm-publish-subkey-central-bundle").also { it.createDirectories() }
+        extractFileToLocation(zipBundle, bundleDir)
+
+        val jar = bundleDir.resolve("amper/test/jvm-publish-with-signing/artifactName/2.2/artifactName-2.2.jar")
+        val jarSignature = jar.resolveSibling("${jar.name}.asc")
+        assertSignatureIsValid(jar, jarSignature, verificationCertificate = testPgpKey)
+
+        val signature = verifySignature(jar, jarSignature, verificationCertificate = testPgpKey).single()
+        assertEquals(
+            signingSubkey.keyIdentifier,
+            signature.issuer.keyIdentifier,
+            "The artifacts should be signed with the subkey given in KOTLIN_TOOLCHAIN_SIGNING_KEY_ID",
+        )
+    }
+
+    @Test
+    fun `signing fails when several signing subkeys could be used and none is selected`() = runSlowTest {
+        val openPgpApi = BcOpenPGPApi()
+        val testPgpKey = openPgpApi.generateKey().signOnlyKey().addSigningSubkey().build()
+
+        val result = runCli(
+            projectDir = testProject("jvm-publish-with-signing"),
+            "package", "--format=maven-central-bundle",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+            configureEnvironment = { put("KOTLIN_TOOLCHAIN_SIGNING_KEY", testPgpKey.toAsciiArmoredString()) },
+        )
+
+        val signingKeyIds = testPgpKey.signingKeys.joinToString("\n") { it.keyIdentifier.toString() }.prependIndent("  ")
+        result.assertStderrContains(
+            "Cannot sign artifacts, the provided PGP key contains 2 signing (sub-)keys that could be used, " +
+                    "so the one to sign with must be specified explicitly.\n" +
+                    "Please set the KOTLIN_TOOLCHAIN_SIGNING_KEY_ID environment variable to the ID of the " +
+                    "(sub-)key to sign with, among the following:\n$signingKeyIds"
+        )
+    }
+
+    @Test
     fun `prepare maven central bundle with all checksums`() = runSlowTest {
         val openPgpApi = BcOpenPGPApi()
         val testPgpKey = openPgpApi.generateKey().signOnlyKey().build()
@@ -346,7 +380,7 @@ class PublishCommandTest : CliTestBase() {
             .resolve("jvm-publish-all-checksums-central-bundle.zip")
 
         val bundleDir = tempRoot.resolve("jvm-publish-all-checksums-central-bundle").also { it.createDirectories() }
-        extractZip(zipBundle, bundleDir, stripRoot = false)
+        extractFileToLocation(zipBundle, bundleDir)
 
         val groupDir = bundleDir.resolve("amper/test/jvm-publish-all-checksums")
         groupDir.assertContainsRelativeFiles(
@@ -400,39 +434,37 @@ class PublishCommandTest : CliTestBase() {
     }
 
     @Test
-    fun `publish to maven local (multiplatform with signing)`() = runSlowTest {
-        val mavenLocalForTest = createTempMavenLocalDir()
-        val groupDir = mavenLocalForTest.resolve("amper/test/kmp-publish-with-signing")
+    fun `publish to remote repo signs all artifacts (multiplatform)`(testReporter: TestReporter) = runSlowTest {
+        val www = tempRoot.resolve("www-root").also { it.createDirectories() }
+        val groupDir = www.resolve("amper/test/kmp-publish-with-signing")
 
         val openPgpApi = BcOpenPGPApi()
         val testPgpKey = openPgpApi.generateKey().signOnlyKey().build()
 
-        runCli(
-            projectDir = testProject("kmp-publish-with-signing"),
-            "publish", "mavenLocal",
-            amperJvmArgs = listOf(mavenRepoLocalJvmArg(mavenLocalForTest)),
-            configureEnvironment = { put("KOTLIN_TOOLCHAIN_SIGNING_KEY", testPgpKey.toAsciiArmoredString()) },
-        )
+        val projectDir = testProject("kmp-publish-with-signing")
+        val moduleYaml = projectDir.resolve("module.yaml")
+        withFileServer(www, testReporter) { baseUrl ->
+            moduleYaml.writeText(moduleYaml.readText().replace("REPO_URL", baseUrl))
+            runCli(
+                projectDir = projectDir,
+                "publish", "repoId",
+                amperJvmArgs = listOf(mavenRepoLocalJvmArg(createTempMavenLocalDir())),
+                configureEnvironment = { put("KOTLIN_TOOLCHAIN_SIGNING_KEY", testPgpKey.toAsciiArmoredString()) },
+            )
+        }
 
-        // Checksums are not published to a plain Maven repository (Aether regenerates them), but signatures are.
+        // The checksums are generated by Aether when publishing to a plain Maven repository, so we only check the
+        // signatures here.
         // Every signature must match the contents of the artifact it sits next to: several platforms produce files
         // with the same name (all klibs are named <module>.klib), so a mix-up only shows up on a KMP publication.
-        val signatures = groupDir.walk().filter { it.extension == "asc" }.sorted().toList()
-        assertTrue(signatures.isNotEmpty(), "No signature files found in $groupDir")
+        val artifacts = groupDir.findSignableArtifacts()
         assertTrue(
-            signatures.any { it.name.endsWith(".klib.asc") },
-            "Expected signed klibs among the published artifacts, but found none in:\n" +
-                    signatures.joinToString("\n") { " - ${it.name}" },
+            artifacts.any { it.extension == "klib" },
+            "Expected klibs among the published artifacts, but found none in:\n" +
+                    artifacts.joinToString("\n") { " - ${it.name}" },
         )
-
-        val invalidSignatures = signatures.filterNot { signature ->
-            val signedFile = signature.resolveSibling(signature.name.removeSuffix(".asc"))
-            signedFile.exists() && isSignatureValid(signedFile, signature, testPgpKey)
-        }
-        assertTrue(
-            invalidSignatures.isEmpty(),
-            "Invalid signatures:\n${invalidSignatures.joinToString("\n") { " - ${it.name}" }}",
-        )
+        val failures = artifacts.flatMap { signatureProblems(it, testPgpKey) }
+        assertTrue(failures.isEmpty(), "Signature problems:\n${failures.joinToString("\n") { " - $it" }}")
     }
 
     @Test
@@ -451,38 +483,56 @@ class PublishCommandTest : CliTestBase() {
             .resolve("kmp-publish-with-signing-central-bundle.zip")
 
         val bundleDir = tempRoot.resolve("kmp-publish-with-signing-central-bundle").also { it.createDirectories() }
-        extractZip(zipBundle, bundleDir, stripRoot = false)
+        extractFileToLocation(zipBundle, bundleDir)
 
         val groupDir = bundleDir.resolve("amper/test/kmp-publish-with-signing")
 
-        // Maven Central validates the checksums and the signature of every published artifact, so we do the same here
-        // for all of them, instead of hand-picking a few files.
-        val artifacts = groupDir.walk()
-            .filter { it.extension !in setOf("asc", "md5", "sha1") }
-            .sorted()
-            .toList()
-        assertTrue(artifacts.isNotEmpty(), "No artifacts found in the bundle at $groupDir")
-
+        // Maven Central requires a valid signature and valid MD5 and SHA-1 checksums for every published artifact, so
+        // we check all of them, instead of hand-picking a few files.
+        val artifacts = groupDir.findSignableArtifacts()
+        val mandatoryChecksums = setOf(Checksum.MD5, Checksum.SHA1)
         val failures = artifacts.flatMap { artifact ->
-            buildList {
-                Checksum.entries.forEach { checksum ->
-                    val extension = checksum.name.lowercase().replace("-", "")
-                    val checksumFile = artifact.resolveSibling("${artifact.name}.$extension")
-                    if (checksumFile.exists()) {
-                        val expected = artifact.hash(checksum.algorithmName).toHexString()
-                        if (checksumFile.readText().trim() != expected) {
-                            add("Invalid $extension checksum for file: ${artifact.name}")
-                        }
-                    }
-                }
-                val signatureFile = artifact.resolveSibling("${artifact.name}.asc")
-                if (signatureFile.exists() && !isSignatureValid(artifact, signatureFile, testPgpKey)) {
-                    add("Invalid signature for file: ${artifact.name}.asc")
-                }
-            }
+            Checksum.entries.flatMap { checksumProblems(artifact, it, isMandatory = it in mandatoryChecksums) } +
+                    signatureProblems(artifact, testPgpKey)
         }
         assertTrue(failures.isEmpty(), "Maven Central would reject this bundle:\n${failures.joinToString("\n") { " - $it" }}")
     }
+
+    /**
+     * Finds all the files that must be signed in this directory, which are all the files except checksums, signatures,
+     * and the Maven metadata (which is managed by the repository itself).
+     */
+    private fun Path.findSignableArtifacts(): List<Path> {
+        val nonSignableExtensions = Checksum.entries.map { it.fileExtension } + "asc"
+        val artifacts = walk()
+            .filter { it.extension !in nonSignableExtensions && !it.name.startsWith("maven-metadata") }
+            .sorted()
+            .toList()
+        assertTrue(artifacts.isNotEmpty(), "No artifacts found in $this")
+        return artifacts
+    }
+
+    private fun checksumProblems(artifact: Path, checksum: Checksum, isMandatory: Boolean): List<String> {
+        val checksumFile = artifact.resolveSibling("${artifact.name}.${checksum.fileExtension}")
+        return when {
+            !checksumFile.exists() -> if (isMandatory) ["Missing ${checksum.fileExtension} checksum for file: ${artifact.name}"] else []
+            checksumFile.readText().trim() != artifact.hash(checksum.algorithmName).toHexString() ->
+                ["Invalid ${checksum.fileExtension} checksum for file: ${artifact.name}"]
+            else -> []
+        }
+    }
+
+    private fun signatureProblems(artifact: Path, verificationCertificate: OpenPGPCertificate): List<String> {
+        val signatureFile = artifact.resolveSibling("${artifact.name}.asc")
+        return when {
+            !signatureFile.exists() -> ["Missing signature for file: ${artifact.name}"]
+            !isSignatureValid(artifact, signatureFile, verificationCertificate) -> ["Invalid signature for file: ${artifact.name}"]
+            else -> []
+        }
+    }
+
+    private val Checksum.fileExtension: String
+        get() = name.lowercase().replace("-", "")
 
     /**
      * Non-throwing variant of [assertSignatureIsValid], to check many signatures and report all the invalid ones at
@@ -640,20 +690,20 @@ class PublishCommandTest : CliTestBase() {
             "kmp-lib-linuxx64/1.2.3/kmp-lib-linuxx64-1.2.3.module",
             "kmp-lib-linuxx64/1.2.3/kmp-lib-linuxx64-1.2.3.pom",
             "kmp-lib-linuxx64/maven-metadata-local.xml",
-            "kmp-lib-wasmjs/1.2.3/_remote.repositories",
-            "kmp-lib-wasmjs/1.2.3/kmp-lib-wasmjs-1.2.3-javadoc.jar",
-            "kmp-lib-wasmjs/1.2.3/kmp-lib-wasmjs-1.2.3-sources.jar",
-            "kmp-lib-wasmjs/1.2.3/kmp-lib-wasmjs-1.2.3.klib",
-            "kmp-lib-wasmjs/1.2.3/kmp-lib-wasmjs-1.2.3.module",
-            "kmp-lib-wasmjs/1.2.3/kmp-lib-wasmjs-1.2.3.pom",
-            "kmp-lib-wasmjs/maven-metadata-local.xml",
-            "kmp-lib-wasmwasi/1.2.3/_remote.repositories",
-            "kmp-lib-wasmwasi/1.2.3/kmp-lib-wasmwasi-1.2.3-javadoc.jar",
-            "kmp-lib-wasmwasi/1.2.3/kmp-lib-wasmwasi-1.2.3-sources.jar",
-            "kmp-lib-wasmwasi/1.2.3/kmp-lib-wasmwasi-1.2.3.klib",
-            "kmp-lib-wasmwasi/1.2.3/kmp-lib-wasmwasi-1.2.3.module",
-            "kmp-lib-wasmwasi/1.2.3/kmp-lib-wasmwasi-1.2.3.pom",
-            "kmp-lib-wasmwasi/maven-metadata-local.xml",
+            "kmp-lib-wasm-js/1.2.3/_remote.repositories",
+            "kmp-lib-wasm-js/1.2.3/kmp-lib-wasm-js-1.2.3-javadoc.jar",
+            "kmp-lib-wasm-js/1.2.3/kmp-lib-wasm-js-1.2.3-sources.jar",
+            "kmp-lib-wasm-js/1.2.3/kmp-lib-wasm-js-1.2.3.klib",
+            "kmp-lib-wasm-js/1.2.3/kmp-lib-wasm-js-1.2.3.module",
+            "kmp-lib-wasm-js/1.2.3/kmp-lib-wasm-js-1.2.3.pom",
+            "kmp-lib-wasm-js/maven-metadata-local.xml",
+            "kmp-lib-wasm-wasi/1.2.3/_remote.repositories",
+            "kmp-lib-wasm-wasi/1.2.3/kmp-lib-wasm-wasi-1.2.3-javadoc.jar",
+            "kmp-lib-wasm-wasi/1.2.3/kmp-lib-wasm-wasi-1.2.3-sources.jar",
+            "kmp-lib-wasm-wasi/1.2.3/kmp-lib-wasm-wasi-1.2.3.klib",
+            "kmp-lib-wasm-wasi/1.2.3/kmp-lib-wasm-wasi-1.2.3.module",
+            "kmp-lib-wasm-wasi/1.2.3/kmp-lib-wasm-wasi-1.2.3.pom",
+            "kmp-lib-wasm-wasi/maven-metadata-local.xml",
             "kmp-lib/1.2.3/_remote.repositories",
             "kmp-lib/1.2.3/kmp-lib-1.2.3-kotlin-tooling-metadata.json",
             "kmp-lib/1.2.3/kmp-lib-1.2.3-sources.jar",
@@ -776,6 +826,29 @@ class PublishCommandTest : CliTestBase() {
               </dependencies>
             </project>
         """.trimIndent(), pom.readText().trim())
+    }
+
+    @Test
+    fun `publish without --module ignores modules with publishing disabled`() = runSlowTest {
+        val mavenLocalForTest = createTempMavenLocalDir()
+        val groupDir = mavenLocalForTest.resolve("amper/test/jvm-publish-partially-publishable")
+
+        // The 'app' module has publishing disabled and doesn't declare the 'mavenLocal' repository, which must not
+        // prevent the publication of the other modules (see KTC-6059).
+        runCli(
+            projectDir = testProject("jvm-publish-partially-publishable"),
+            "publish", "mavenLocal",
+            amperJvmArgs = listOf(mavenRepoLocalJvmArg(mavenLocalForTest)),
+        )
+
+        groupDir.assertContainsRelativeFiles(
+            "lib/1.0/_remote.repositories",
+            "lib/1.0/lib-1.0-javadoc.jar",
+            "lib/1.0/lib-1.0.jar",
+            "lib/1.0/lib-1.0.module",
+            "lib/1.0/lib-1.0.pom",
+            "lib/maven-metadata-local.xml",
+        )
     }
 
     /**
@@ -1288,6 +1361,50 @@ class PublishCommandTest : CliTestBase() {
              - kmp-lib
             Please pass the --transitive or --non-transitive flag to decide whether they should be published as well.
         """.trimIndent())
+    }
+
+    @Test
+    fun `publish to a declared repository with resolve enabled but publish disabled should fail with a clear message`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("jvm-publish-non-publishable-repo"),
+            "publish", "resolveOnlyRepo",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+
+        result.assertStderrContains(
+            "ERROR: Cannot publish to repository 'resolveOnlyRepo' because it's not marked as publishable. " +
+                    "Please check your configuration and make sure that `publish: true` is set for this repository."
+        )
+    }
+
+    @Test
+    fun `publish to a declared repository with both resolve and publish disabled should fail with a clear message`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("jvm-publish-non-publishable-repo"),
+            "publish", "disabledRepo",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+
+        result.assertStderrContains(
+            "ERROR: Cannot publish to repository 'disabledRepo' because it's not marked as publishable. " +
+                    "Please check your configuration and make sure that `publish: true` is set for this repository."
+        )
+    }
+
+    @Test
+    fun `publish to an undeclared repository should fail with a clear message`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("jvm-publish-non-publishable-repo"),
+            "publish", "unknownRepo",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+
+        result.assertStderrContains(
+            "ERROR: Module 'jvm-publish-non-publishable-repo' does not have repository with id 'unknownRepo'"
+        )
     }
 
     private fun createAuthenticator(

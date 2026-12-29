@@ -8,8 +8,11 @@ import org.jetbrains.amper.cli.context.AmperProjectTempRoot
 import org.jetbrains.amper.cli.logging.infoNoConsole
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.engine.BuildTask
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
@@ -36,25 +39,26 @@ import kotlin.io.path.createParentDirectories
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.div
 import kotlin.io.path.exists
-import kotlin.io.path.listDirectoryEntries
 
 typealias GradleVariant = org.jetbrains.gradle.module.metadata.format.Variant
 typealias KotlinProjectStructureVariant = org.jetbrains.kotlin.metadata.format.projectStructure.Variant
 
-class AssembleAllMetadataTask (
-    override val taskName: TaskName,
+internal class AssembleAllMetadataTask (
+    override val taskName: Name,
     override val module: AmperModule,
     private val moduleDependencies: ModuleDependencies,
     private val userCacheRoot: AmperUserCacheRoot,
     private val tempRoot: AmperProjectTempRoot,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-): ArtifactTaskBase(), BuildTask {
+    private val metadataDependencies: List<TaskDependency<MetadataCompileTask.Result>>,
+    private val commonizedCinteropDependency: TaskDependency<CommonizeCInteropKlibsTask.Result>?,
+): ArtifactTaskBase<AssembleAllMetadataTask.Result>(), BuildTask<AssembleAllMetadataTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
+    override suspend fun run(): Result {
         check(module.isMultiplatformPublication()) {
             "Running the task ${taskName.id} for the module ${module.userReadableName} is not allowed"
         }
@@ -71,8 +75,8 @@ class AssembleAllMetadataTask (
 
         // todo (AB): [AMPER-719] Wrap into incremental cache
 
-        val metadataCompilations = dependenciesResult.filterIsInstance<MetadataCompileTask.Result>()
-        val commonizedCinteropResult = dependenciesResult.filterIsInstance<CommonizeCInteropKlibsTask.Result>().singleOrNull()
+        val metadataCompilations = metadataDependencies.map { it.result }
+        val commonizedCinteropResult = commonizedCinteropDependency?.result
 
         val projectStructureFilePath = generateKotlinProjectDescriptor(module, taskOutputRoot.path, metadataCompilations)
 
@@ -188,4 +192,10 @@ class AssembleAllMetadataTask (
     ) : TaskResult
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(module: AmperModule) : ModuleTaskName<Result>(
+        module = module,
+        internalName = "assembleMetadata",
+        operationMoniker = "assembling all metadata",
+    )
 }

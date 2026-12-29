@@ -4,7 +4,6 @@
 
 package org.jetbrains.amper.tasks
 
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.schema.ProductType
 import org.jetbrains.amper.tasks.plugins.meta.BuildAmperPluginInfoTask
 import org.jetbrains.amper.tasks.plugins.meta.PreProcessAmperPluginsTask
@@ -22,36 +21,26 @@ fun ProjectTasksBuilder.setupAmperPluginTasks() {
     }
 
     // We process unregistered plugins separately in a "global task", in batch, as it's more efficient.
-    val preProcessUnregisteredPluginsTaskName = TaskName(
-        "preProcessUnregisteredPlugins", "pre-processing unregistered plugins",
-    )
     if (unregisteredPluginModules.isNotEmpty()) {
-        tasks.registerTask(
+        tasks.registerTask {
             PreProcessAmperPluginsTask(
-                taskName = preProcessUnregisteredPluginsTaskName,
                 projectRoot = context.projectRoot,
                 incrementalCache = context.incrementalCache,
                 processRunner = context.processRunner,
                 unregisteredPluginModules = unregisteredPluginModules,
             )
-        )
+        }
     }
 
     for (module in allPluginModules) {
         val isRegistered = module in registeredPluginModules
-        val taskName = ModuleTaskTypes.BuildAmperPluginInfo.getTaskName(module)
-        tasks.registerTask(
+        tasks.registerTask {
             BuildAmperPluginInfoTask(
                 projectContext = context.projectContext,
                 module = module,
                 isRegistered = isRegistered,
-                taskName = taskName,
-            ),
-            dependsOn = buildList {
-                if (!isRegistered) {
-                    add(preProcessUnregisteredPluginsTaskName)
-                }
-            }
-        )
+                preProcessDependency = if (!isRegistered) dependOn(PreProcessAmperPluginsTask.TaskName) else null,
+            )
+        }
     }
 }

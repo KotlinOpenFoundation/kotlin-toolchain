@@ -59,6 +59,29 @@ kotlin_cli_cache_dir="${KOTLIN_CLI_BOOTSTRAP_CACHE_DIR:-$default_kotlin_cli_cach
 
 # ********** Provision JRE for the Kotlin CLI **********
 
+if [ "$simpleOs" = "windows" ]; then
+  java_binary="java.exe"
+else
+  java_binary="java"
+fi
+
+# Prints the path to the actual JRE home inside the given extracted JRE directory. The home is not always the
+# directory itself: the archive may contain a single nested directory, and macOS JREs nest it in Contents/Home.
+find_real_jre_home() {
+  extracted_jre_dir="$1"
+  real_jre_home=
+  for d in "$extracted_jre_dir" "$extracted_jre_dir"/* "$extracted_jre_dir"/Contents/Home "$extracted_jre_dir"/*/Contents/Home; do
+    if [ -e "$d/bin/$java_binary" ]; then
+      real_jre_home="$d"
+    fi
+  done
+
+  if [ -z "$real_jre_home" ]; then
+    die "Unable to find bin/$java_binary under $extracted_jre_dir"
+  fi
+  echo "$real_jre_home"
+}
+
 if [ "x${KOTLIN_CLI_JAVA_HOME:-}" = "x" ]; then
   case $arch in
     x86_64 | x64)    jre_arch="x64" ;;
@@ -67,17 +90,17 @@ if [ "x${KOTLIN_CLI_JAVA_HOME:-}" = "x" ]; then
   esac
 
   # Auto-updated from syncVersions.main.kts, do not modify directly here
-  zulu_version=25.32.21
-  java_version=25.0.2
+  zulu_version=25.38.201
+  java_version=25.0.5.1
 
   platform="$jre_os $jre_arch"
   case $platform in
-    "macosx x64")     jre_sha256=cb23779ae726b160fdd6af58cb3a8db2dec8fc3f3c21e27dafa30cc148798346 ;;
-    "macosx aarch64") jre_sha256=5c3edffe2d3b9203d838ed0548035f08be2b9f672544bab2b9c1825c309d0be7 ;;
-    "linux x64")      jre_sha256=851e913928d968df05996c95f83a4a9567b463143ce9b84dd32b68035e22cf81 ;;
-    "linux aarch64")  jre_sha256=cc70d2d46851192288ed7c9de1d6aab07eedeac9a369d54f299202152e2b52ec ;;
-    "win x64")        jre_sha256=a4b7e3c3929d513cdc774583d375ce07fcb8671833258f468fd2fa0d8227ba48 ;;
-    "win aarch64")    jre_sha256=1106eec3bd166a117ccaf20f15bbec6537e27307be328b8a9e93a053c857fe7c ;;
+    "macosx x64")     jre_sha256=f108d12af15002038c45b892a3615580b946deba911f57346fa66e15160e7f18 ;;
+    "macosx aarch64") jre_sha256=fd5472b22068508afa656ac46da8ea984e180500882dfab8f9fe6253a2acd70e ;;
+    "linux x64")      jre_sha256=12277af4957cd249dc7aa50017ddde967a826fa48971b2411752fefe48e5ca8b ;;
+    "linux aarch64")  jre_sha256=164c7293bc17dcd21e56f84778cacfe57501a66c7ad3265b7f9f36c4cd9ec1e0 ;;
+    "win x64")        jre_sha256=6c2c84c1541ea2db58bf15387454b21911505ede8d02cfcb7afba2de680ae379 ;;
+    "win aarch64")    jre_sha256=deab7c8838b0d50b82b5cafebcc53e41f55c2efea200c26f508a6c21a3c422d1 ;;
     *) die "Unsupported platform $platform" ;;
   esac
 
@@ -89,31 +112,12 @@ if [ "x${KOTLIN_CLI_JAVA_HOME:-}" = "x" ]; then
 
   download_and_extract "Kotlin CLI runtime v$zulu_version" "$jre_url" "$jre_sha256" 256 "$kotlin_cli_cache_dir" "$jre_target_dir" "false"
 
-  if [ "$simpleOs" = "windows" ]; then
-    java_binary="java.exe"
-  else
-    java_binary="java"
-  fi
-
-  effective_kotlin_cli_java_home=
-  for d in "$jre_target_dir" "$jre_target_dir"/* "$jre_target_dir"/Contents/Home "$jre_target_dir"/*/Contents/Home; do
-    if [ -e "$d/bin/$java_binary" ]; then
-      effective_kotlin_cli_java_home="$d"
-    fi
-  done
-
-  if [ "x${effective_kotlin_cli_java_home:-}" = "x" ]; then
-    die "Unable to find bin/$java_binary under $jre_target_dir"
-  fi
+  effective_kotlin_cli_java_home=$(find_real_jre_home "$jre_target_dir")
 else
   effective_kotlin_cli_java_home="$KOTLIN_CLI_JAVA_HOME"
 fi
 
-if [ "$simpleOs" = "windows" ]; then
-  java_exe="$effective_kotlin_cli_java_home/bin/java.exe"
-else
-  java_exe="$effective_kotlin_cli_java_home/bin/java"
-fi
+java_exe="$effective_kotlin_cli_java_home/bin/$java_binary"
 if [ '!' -x "$java_exe" ]; then
   die "Unable to find bin/java executable at $java_exe"
 fi

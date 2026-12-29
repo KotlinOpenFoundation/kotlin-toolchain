@@ -9,17 +9,20 @@ import org.jetbrains.amper.cli.context.AmperBuildLogsRoot
 import org.jetbrains.amper.cli.context.AmperProjectRoot
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.engine.BuildTask
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.incrementalcache.IncrementalCache
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
 import org.jetbrains.amper.tasks.TaskOutputRoot
+import org.jetbrains.amper.tasks.jvm.JvmRuntimeClasspathTask
+import org.jetbrains.amper.tasks.jvm.ProvideJdkTask
 import org.jetbrains.amper.util.BuildType
 import java.nio.file.Path
 
-class AndroidBuildTask(
+internal class AndroidBuildTask(
     override val module: AmperModule,
     override val buildType: BuildType,
     override val isTest: Boolean,
@@ -30,9 +33,11 @@ class AndroidBuildTask(
     userCacheRoot: AmperUserCacheRoot,
     taskOutputPath: TaskOutputRoot,
     buildLogsRoot: AmperBuildLogsRoot,
-    jdkProvider: JdkProvider,
-    override val taskName: TaskName,
-) : AndroidDelegatedGradleTask(
+    override val taskName: Name,
+    runtimeClasspathDependency: TaskDependency<JvmRuntimeClasspathTask.Result>,
+    jdkDependency: TaskDependency<ProvideJdkTask.Result>,
+    gradleDistributionDependency: TaskDependency<InstallGradleDistributionTask.Result>,
+) : AndroidDelegatedGradleTask<AndroidDelegatedGradleTask.Result>(
     module,
     buildType,
     incrementalCache,
@@ -42,9 +47,11 @@ class AndroidBuildTask(
     userCacheRoot,
     taskOutputPath,
     buildLogsRoot,
-    jdkProvider,
     taskName,
-), BuildTask {
+    jdkDependency = jdkDependency,
+    gradleDistributionDependency = gradleDistributionDependency,
+    classpath = Classpath.ViaRuntimeClasspath(runtimeClasspathDependency),
+), BuildTask<AndroidDelegatedGradleTask.Result> {
     override val platform: Platform
         get() = Platform.ANDROID
 
@@ -56,4 +63,12 @@ class AndroidBuildTask(
     }
 
     override val additionalInputFiles: List<Path> = androidFilesForPackaging(module, buildType, fragments)
+
+    override fun result(artifacts: List<Path>): Result = Result(artifacts)
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "build",
+        operationMoniker = "building Android app",
+    )
 }

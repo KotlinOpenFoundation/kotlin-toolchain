@@ -8,50 +8,60 @@ import com.github.ajalt.mordant.terminal.Terminal
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
-import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.dependency.resolution.ResolutionScope
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
-import org.jetbrains.amper.frontend.TaskId
+import org.jetbrains.amper.frontend.kotlinVersion
 import org.jetbrains.amper.incrementalcache.IncrementalCache
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
-import org.jetbrains.amper.tasks.CommonTaskType
-import org.jetbrains.amper.tasks.LinkTaskType
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
 import org.jetbrains.amper.tasks.ProjectTasksBuilder
 import org.jetbrains.amper.tasks.ProjectTasksBuilder.Companion.getTaskOutputPath
+import org.jetbrains.amper.tasks.ProvideEmbeddableKotlinCompilerTask
+import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.TaskOutputRoot
-import org.jetbrains.amper.tasks.getTaskName
+import org.jetbrains.amper.tasks.getModuleDependencies
 import org.jetbrains.amper.tasks.web.WebCompileKlibTask
 import org.jetbrains.amper.tasks.web.WebLinkTask
 import org.jetbrains.amper.util.BuildType
 
-internal fun ProjectTasksBuilder.setupWasmTasks(
+internal fun <
+        C : CompilationTaskName<WebCompileKlibTask.Result>,
+        L : CompilationTaskName<WebLinkTask.Result>,
+        > ProjectTasksBuilder.setupWasmTasks(
     platform: Platform,
+    compileTaskName: (Compilation) -> C,
+    linkTaskName: (Compilation) -> L,
     createCompileTask: (
         module: AmperModule,
         platform: Platform,
-        userCacheRoot: AmperUserCacheRoot,
-        jdkProvider: JdkProvider,
         taskOutputRoot: TaskOutputRoot,
         incrementalCache: IncrementalCache,
-        taskName: TaskName,
+        taskName: C,
         tempRoot: AmperProjectTempRoot,
         isTest: Boolean,
         processRunner: ProcessRunner,
         terminal: Terminal,
+        externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+        compileDependencies: List<TaskDependency<WebCompileKlibTask.Result>>,
+        compilerDependency: TaskDependency<ProvideEmbeddableKotlinCompilerTask.Result>,
+        compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
     ) -> WebCompileKlibTask,
     createLinkTask: (
         module: AmperModule,
         platform: Platform,
-        userCacheRoot: AmperUserCacheRoot,
-        jdkProvider: JdkProvider,
         buildOutputRoot: AmperBuildOutputRoot,
         incrementalCache: IncrementalCache,
-        taskName: TaskName,
+        taskName: L,
         tempRoot: AmperProjectTempRoot,
         isTest: Boolean,
-        compileKLibTaskId: TaskId,
+        compileKLib: TaskDependency<WebCompileKlibTask.Result>,
+        externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+        compileDependencies: List<TaskDependency<WebCompileKlibTask.Result>>,
+        compilerDependency: TaskDependency<ProvideEmbeddableKotlinCompilerTask.Result>,
+        compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
         processRunner: ProcessRunner,
         buildType: BuildType,
     ) -> WebLinkTask,
@@ -60,13 +70,11 @@ internal fun ProjectTasksBuilder.setupWasmTasks(
         .alsoPlatforms(platform)
         .alsoTests()
         .withEach {
-            val compileKLibTaskName = CommonTaskType.Compile.getTaskName(module, platform, isTest)
-            tasks.registerTask(
-                task = createCompileTask(
+            val compileKLibTaskName = compileTaskName(Compilation(module, platform, isTest))
+            tasks.registerTask {
+                createCompileTask(
                     module,
                     platform,
-                    context.userCacheRoot,
-                    context.jdkProvider,
                     context.getTaskOutputPath(compileKLibTaskName),
                     context.incrementalCache,
                     compileKLibTaskName,
@@ -74,15 +82,26 @@ internal fun ProjectTasksBuilder.setupWasmTasks(
                     isTest,
                     context.processRunner,
                     context.terminal,
-                ),
-                dependsOn = buildList {
-                    add(CommonTaskType.Dependencies.getTaskName(module, platform, isTest))
-                    if (isTest) {
-                        // todo (AB) : Check if this is required for test KLib compilation
-                        add(CommonTaskType.Compile.getTaskName(module, platform, isTest = false))
-                    }
-                },
-            )
+                    /*externalDependencies=*/dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest))),
+                    /*compileDependencies=*/buildList {
+                        moduleDependencies.getModuleDependencies(
+                            isTest = isTest,
+                            platform = platform,
+                            dependencyReason = ResolutionScope.COMPILE,
+                        ).forEach { dependsOn ->
+                            add(dependOn(compileTaskName(Compilation(dependsOn, platform, isTest = false))))
+                        }
+                        if (isTest) {
+                            // todo (AB) : Check if this is required for test KLib compilation
+                            add(dependOn(compileTaskName(Compilation(module, platform, isTest = false))))
+                        }
+                    },
+                    /*compilerDependency=*/dependOn(ProvideEmbeddableKotlinCompilerTask.Name(module.kotlinVersion)),
+                    /*compilerPluginsDependency=*/dependOn(DownloadCompilerPluginsTask.Name(
+                        module.leafFragments.single { it.platform == platform && it.isTest == isTest }
+                    )),
+                )
+            }
         }
 
     allModules()
@@ -91,58 +110,38 @@ internal fun ProjectTasksBuilder.setupWasmTasks(
         .alsoBuildTypes()
         .withEach {
             if (needsLinkedExecutable(module, isTest)) {
-                val compileKLibTaskName = CommonTaskType.Compile.getTaskName(module, platform, isTest)
-
-                val linkAppTaskName = LinkTaskType.getTaskName(module, platform, isTest, buildType)
-                tasks.registerTask(
-                    task = createLinkTask(
+                tasks.registerTask {
+                    createLinkTask(
                         module,
                         platform,
-                        context.userCacheRoot,
-                        context.jdkProvider,
                         context.buildOutputRoot,
                         context.incrementalCache,
-                        linkAppTaskName,
+                        linkTaskName(Compilation(module, platform, isTest, buildType)),
                         context.projectTempRoot,
                         isTest,
-                        compileKLibTaskName.id,
+                        /*compileKLib=*/dependOn(compileTaskName(Compilation(module, platform, isTest))),
+                        /*externalDependencies=*/dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest))),
+                        /*compileDependencies=*/buildList {
+                            moduleDependencies.getModuleDependencies(
+                                isTest = isTest,
+                                platform = platform,
+                                dependencyReason = ResolutionScope.RUNTIME,
+                            ).forEach { dependsOn ->
+                                add(dependOn(compileTaskName(Compilation(dependsOn, platform, isTest = false))))
+                            }
+                            if (isTest) {
+                                add(dependOn(compileTaskName(Compilation(module, platform, isTest = false))))
+                            }
+                        },
+                        /*compilerDependency=*/dependOn(ProvideEmbeddableKotlinCompilerTask.Name(module.kotlinVersion)),
+                        /*compilerPluginsDependency=*/dependOn(DownloadCompilerPluginsTask.Name(
+                            module.leafFragments.single { it.platform == platform && it.isTest == isTest }
+                        )),
                         context.processRunner,
                         buildType,
-                    ),
-                    dependsOn = buildList {
-                        add(compileKLibTaskName)
-                        add(CommonTaskType.Dependencies.getTaskName(module, platform, isTest))
-                        if (isTest) {
-                            add(CommonTaskType.Compile.getTaskName(module, platform, isTest = false))
-                        }
-                    }
-                )
+                    )
+                }
             }
-        }
-
-    // KLIB compilation must only see the exported ('api') part of the transitive module dependencies
-    // so that non-exported types don't leak into the consumer's compilation classpath.
-    allModules()
-        .alsoPlatforms(platform)
-        .alsoTests()
-        .selectModuleDependencies(ResolutionScope.COMPILE).withEach {
-            tasks.registerDependency(
-                CommonTaskType.Compile.getTaskName(module, platform, isTest),
-                CommonTaskType.Compile.getTaskName(dependsOn, platform, false)
-            )
-        }
-
-    // Linking, on the other hand, needs the whole runtime closure of KLIBs.
-    allModules()
-        .alsoPlatforms(platform)
-        .alsoTests()
-        .alsoBuildTypes()
-        .filter { needsLinkedExecutable(it.module, it.isTest) }
-        .selectModuleDependencies(ResolutionScope.RUNTIME).withEach {
-            tasks.registerDependency(
-                LinkTaskType.getTaskName(module, platform, isTest, buildType),
-                CommonTaskType.Compile.getTaskName(dependsOn, platform, false)
-            )
         }
 }
 

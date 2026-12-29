@@ -6,18 +6,19 @@ package org.jetbrains.amper.cli.commands
 
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.terminal
-import org.jetbrains.amper.cli.widgets.withIndeterminateProgress
-import kotlin.io.path.deleteRecursively
+import com.github.ajalt.mordant.terminal.warning
 
+@Deprecated("Should be dropped in favor of the CleanCommand")
 internal class CleanSharedCachesCommand : AmperSubcommand(name = "clean-shared-caches") {
 
-    override fun help(context: Context): String = "Remove the caches that are shared between projects"
+    override fun help(context: Context): String = "Deprecated: use 'clean --shared' instead."
+
+    override val hiddenFromHelp: Boolean = true
 
     override suspend fun run() {
-        val shareCacheDir = commonOptions.sharedCachesRoot.path
-        terminal.withIndeterminateProgress("Deleting shared caches at ${shareCacheDir}…") {
-            shareCacheDir.deleteRecursively()
-        }
+        terminal.warning("'kotlin clean-shared-caches' is deprecated and will be removed in a future release. Use 'kotlin clean --shared' instead.")
+
+        terminal.cleanSharedCaches(commonOptions.sharedCachesRoot.path)
         printSuccessfulCommandConclusion("Clean successful")
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+ * Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
  */
 
 package org.jetbrains.compose.resources
@@ -50,7 +50,13 @@ private fun getResFileSpec(
     return FileSpec.builder(packageName, resClassName).also { file ->
         file.addAnnotation(
             AnnotationSpec.builder(ClassName("kotlin", "OptIn"))
-                .addMember("org.jetbrains.compose.resources.InternalResourceApi::class")
+                .addMember("%T::class", internalAnnotationClass)
+                .build()
+        )
+        file.addAnnotation(
+            AnnotationSpec.builder(ClassName("kotlin", "Suppress"))
+                .addMember("%S", "RedundantVisibilityModifier")
+                .addMember("%S", "REDUNDANT_VISIBILITY_MODIFIER")
                 .build()
         )
         file.addType(TypeSpec.objectBuilder(resClassName).also { resObject ->

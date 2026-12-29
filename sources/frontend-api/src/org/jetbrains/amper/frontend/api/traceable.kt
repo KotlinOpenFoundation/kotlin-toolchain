@@ -4,16 +4,17 @@
 
 package org.jetbrains.amper.frontend.api
 
-import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.frontend.VersionCatalog
 import org.jetbrains.amper.frontend.tree.TreeNode
+import org.jetbrains.amper.problems.reporting.SourceRange
 import java.nio.file.Path
+import kotlin.io.path.name
 
 /**
  * A trace is a backreference that allows to determine the source of the model property/value.
- * It can be a PSI element, or a synthetic trace in case the property has been constructed programmatically.
+ * It can point to a place inside a file (see [FileTrace]), or be a synthetic trace
+ * in case the property has been constructed programmatically.
  */
 sealed interface Trace {
     /**
@@ -21,6 +22,43 @@ sealed interface Trace {
      * it could be a chain of the subsequent preceding values built during merge of templates and module file definitions.
      */
     val precedingValue: TreeNode?
+}
+
+/**
+ * A trace that points to a place inside a file.
+ */
+sealed interface FileTrace : Trace {
+    /**
+     * Path to the file within which this trace points to.
+     */
+    val file: Path
+}
+
+data class FileTraceImpl(override val file: Path, override val precedingValue: TreeNode? = null): FileTrace {
+    override fun toString(): String = render()
+}
+
+/**
+ * A [FileTrace] that pinpoints the traced location more precisely
+ * with a range inside the [file], as reported by the parser.
+ */
+sealed interface FileWithRangeTrace : FileTrace {
+    /**
+     * The range of the traced location inside the [file]:
+     * [SourceRange.start] is inclusive, [SourceRange.end] is exclusive.
+     */
+    val range: SourceRange
+}
+
+/**
+ * A [FileWithRangeTrace] defined by the [file] and the [range] directly.
+ */
+data class FileWithRangeTraceImpl(
+    override val file: Path,
+    override val range: SourceRange,
+    override val precedingValue: TreeNode? = null,
+) : FileWithRangeTrace {
+    override fun toString(): String = render()
 }
 
 /**
@@ -32,25 +70,25 @@ val Trace.isDefault: Boolean
         is BuiltinCatalogTrace -> true
         is DefaultTrace -> true
         is DerivedValueTrace -> definitionTrace.isDefault
-        is PsiTrace -> false
+        is FileTrace -> false
     }
 
 /**
  * The file within which this trace points to, or null if this trace doesn't point to a file (or a place inside a file).
  */
-val Trace.containingFile: VirtualFile?
-    get() = when(this) {
-        is PsiTrace -> psiElement.containingFile.originalFile.virtualFile
-        is DefaultTrace -> null
+val Trace.file: Path?
+    get() = when (this) {
         is BuiltinCatalogTrace -> null
-        is DerivedValueTrace -> definitionTrace.containingFile
+        DefaultTrace -> null
+        is DerivedValueTrace -> definitionTrace.file
+        is FileTrace -> file
     }
 
 /**
  * Whether this trace points to a template file.
  */
 val Trace.isFromTemplate: Boolean
-    get() = containingFile?.let { ".module-template." in it.name } ?: false
+    get() = file?.let { ".module-template." in it.name } ?: false
 
 /**
  * A trace indicating that the value is a static default value (hardcoded in the schema, or in the code).
@@ -61,33 +99,35 @@ data object DefaultTrace : Trace {
 }
 
 /**
- * The value with this trace originates from a [psiElement].
+ * Renders a human-readable representation of the trace.
  */
-data class PsiTrace(
-    /**
-     * The [PsiElement] that this value was read from.
-     */
-    val psiElement: PsiElement,
-    /**
-     * Text offset range inside the [psiElement] that pinpoints the location more precisely than the whole element.
-     */
-    val rangeInElement: IntRange? = null,
-    override val precedingValue: TreeNode? = null,
-) : Trace {
-    override fun toString(): String = buildString {
-        // TODO: Make tests independent on this format
-        append("PsiTrace(psiElement=$psiElement, ")
-        if (rangeInElement != null) {
-            append("rangeInElement=$rangeInElement, ")
-        }
-        append("precedingValue=$precedingValue)")
-    }
+fun Trace.render(): String = when (this) {
+    is FileWithRangeTrace -> "FileWithRangeTrace(" +
+            "file=${file.name}, " +
+            "range=${range.render()}, " +
+            "precedingValue=$precedingValue)"
+    is FileTrace -> "FileTrace(file=${file.name}, precedingValue=$precedingValue)"
+    is TransformedValueTrace -> "TransformedValueTrace(" +
+            "description=$description, " +
+            "sourceValue=$sourceValue, " +
+            "definitionTrace=${definitionTrace.render()}, " +
+            "precedingValue=$precedingValue)"
+    is ResolvedReferenceTrace -> "ResolvedReferenceTrace(" +
+            "description=$description, " +
+            "referenceTrace=${referenceTrace.render()}, " +
+            "resolvedValue=$resolvedValue, " +
+            "precedingValue=$precedingValue)"
+    is BuiltinCatalogTrace -> "BuiltinCatalogTrace(version=$version, precedingValue=$precedingValue)"
+    DefaultTrace -> "DefaultTrace"
 }
 
 /**
- * Creates a [PsiTrace] that points to this [PsiElement].
+ * Renders the range in the `l1:c1..l2:c2` form.
+ *
+ * We don't print the offsets because they can be platform-specific based on the line endings.
  */
-fun PsiElement.asTrace(): PsiTrace = PsiTrace(this)
+private fun SourceRange.render(): String =
+    "${start.line}:${start.column}..${end.line}:${end.column}"
 
 /**
  * The value with this trace originates from a built-in version catalog provided by a toolchain.
@@ -144,8 +184,8 @@ sealed interface DerivedValueTrace : Trace {
     /**
      * The trace to the place where the reference or transformation is defined.
      *
-     * For literal references in YAML files like `${settings.kotlin.version}`, this should be a [PsiTrace] pointing to
-     * the reference itself (the text with the `$`).
+     * For literal references in YAML files like `${settings.kotlin.version}`, this should be a [FileWithRangeTrace]
+     * pointing to the reference itself (the text with the `$`).
      * For more abstract transformation definitions, this should represent where the transformation itself is defined.
      *
      * For example, some properties in the schema take their default value from another property when they're not set.
@@ -216,8 +256,10 @@ data class ResolvedReferenceTrace(
     override val sourceValue: Traceable get() = resolvedValue
 }
 
+@Suppress("DEPRECATION")
 fun Trace.withPrecedingValue(precedingValue: TreeNode): Trace = when (this) {
-    is PsiTrace -> copy(precedingValue = precedingValue)
+    is FileTraceImpl -> copy(precedingValue = precedingValue)
+    is FileWithRangeTraceImpl -> copy(precedingValue = precedingValue)
     is ResolvedReferenceTrace -> copy(precedingValue = precedingValue)
     is TransformedValueTrace -> copy(precedingValue = precedingValue)
     is BuiltinCatalogTrace -> error("Built-in catalog entries shouldn't override anything")
@@ -261,7 +303,14 @@ class TraceableVersion(
 
 typealias TraceableString = TraceableValue<String>
 typealias TraceablePath = TraceableValue<Path>
-// TODO: Deprecate this in favor of plain TraceableValue, as `TraceableEnum` doesn't enforce type bounds
+
+@Deprecated(
+    message = "This is a typealias that doesn't enforce that `T` is an `Enum`. Use `TraceableValue` directly.",
+    replaceWith = ReplaceWith("TraceableValue<T>", "org.jetbrains.amper.frontend.api.TraceableValue"),
+    level = DeprecationLevel.ERROR,
+)
 typealias TraceableEnum<T> = TraceableValue<T>
 
 fun <T> T.asTraceable(trace: Trace) = TraceableValue(this, trace)
+
+fun Path.asTrace(): FileTrace = FileTraceImpl(this)

@@ -9,9 +9,12 @@ apply:
 
 dependencies:
   - $libs.jetbrains.annotations # Needed to have @Nls applicable to type
-  - //sources/libraries/stdlib-extended
+  - $libs.kotlinx.coroutines.core
+  - //sources/libraries/concurrency
 
 settings:
   jvm:
     # Used in Android Gradle builds (max 17) and IDEA (max 21), so we pick 17
     release: 17
+  kotlin:
+    serialization: enabled

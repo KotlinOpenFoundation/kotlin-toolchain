@@ -6,7 +6,7 @@ package org.jetbrains.amper.cli
 
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
@@ -21,6 +21,8 @@ import org.jetbrains.amper.events.sink.plus
 import org.jetbrains.amper.frontend.Model
 import org.jetbrains.amper.tasks.AllRunSettings
 import org.jetbrains.amper.tasks.CinteropGenSettings
+import org.jetbrains.amper.tasks.PackageSettings
+import org.jetbrains.amper.tasks.PublishSettings
 import org.jetbrains.amper.tasks.ios.XcodeBuildSettingsResolution
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
@@ -33,6 +35,8 @@ internal suspend fun <T> withBackend(
     globalEventSink: GlobalEventSink = NoopEventSink,
     runSettings: AllRunSettings = AllRunSettings(),
     cinteropGenSettings: CinteropGenSettings = CinteropGenSettings(),
+    packageSettings: PackageSettings = PackageSettings(),
+    publishSettings: PublishSettings = PublishSettings(),
     includePluginTasks: Boolean = true,
     xcodeBuildSettingsResolution: XcodeBuildSettingsResolution = XcodeBuildSettingsResolution,
     taskExecutionMode: TaskExecutor.Mode = TaskExecutor.Mode.FAIL_FAST,
@@ -56,6 +60,8 @@ internal suspend fun <T> withBackend(
                 ),
                 runSettings = runSettings,
                 cinteropGenSettings = cinteropGenSettings,
+                packageSettings = packageSettings,
+                publishSettings = publishSettings,
                 includePluginTasks = includePluginTasks,
                 xcodeBuildSettingsResolution = xcodeBuildSettingsResolution,
                 taskExecutionMode = taskExecutionMode,
@@ -77,6 +83,8 @@ internal suspend fun <T> withBackendWithoutWidget(
     globalEventSink: GlobalEventSink,
     runSettings: AllRunSettings = AllRunSettings(),
     cinteropGenSettings: CinteropGenSettings = CinteropGenSettings(),
+    packageSettings: PackageSettings = PackageSettings(),
+    publishSettings: PublishSettings = PublishSettings(),
     includePluginTasks: Boolean = true,
     xcodeBuildSettingsResolution: XcodeBuildSettingsResolution = XcodeBuildSettingsResolution,
     taskExecutionMode: TaskExecutor.Mode = TaskExecutor.Mode.FAIL_FAST,
@@ -97,6 +105,8 @@ internal suspend fun <T> withBackendWithoutWidget(
         model = model,
         runSettings = runSettings,
         cinteropGenSettings = cinteropGenSettings,
+        packageSettings = packageSettings,
+        publishSettings = publishSettings,
         includePluginTasks = includePluginTasks,
         xcodeBuildSettingsResolution = xcodeBuildSettingsResolution,
         taskExecutionMode = taskExecutionMode,
@@ -113,4 +123,4 @@ internal suspend fun <T> withBackendWithoutWidget(
 }
 
 internal fun CoroutineScope.childScope(name: String): CoroutineScope =
-    CoroutineScope(coroutineContext + SupervisorJob(parent = coroutineContext.job) + CoroutineName(name))
+    CoroutineScope(coroutineContext + Job(parent = coroutineContext.job) + CoroutineName(name))

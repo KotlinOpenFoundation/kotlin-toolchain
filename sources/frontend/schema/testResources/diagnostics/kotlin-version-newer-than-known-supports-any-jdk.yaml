@@ -1,0 +1,8 @@
+product: jvm/app
+
+settings:
+  kotlin:
+    version: 3.0.0
+  jvm:
+    jdk:
+      version: 42

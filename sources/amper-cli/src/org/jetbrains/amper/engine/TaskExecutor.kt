@@ -13,10 +13,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.slf4j.MDCContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.jetbrains.amper.cli.SoftTaskFailureException
 import org.jetbrains.amper.cli.UserReadableError
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.core.extract.DirectoryInUseException
 import org.jetbrains.amper.events.sink.BuildEventSink
 import org.jetbrains.amper.events.sink.GlobalEventSink
 import org.jetbrains.amper.events.sink.OperationEventSink
@@ -42,10 +45,33 @@ class TaskExecutor(
         val totalTasksCount: Int,
     )
 
-    private val availableProcessors = Runtime.getRuntime().availableProcessors()
-
     // TODO Should be configurable
-    private val tasksDispatcher = Dispatchers.IO.limitedParallelism(availableProcessors.coerceAtLeast(3))
+    private val cpuParallelism = Runtime.getRuntime().availableProcessors() + 1
+
+    /**
+     * This is a coroutine dispatcher that is responsible for the low-level scheduling within the tasks.
+     *
+     * 100 tasks can be *running* at the same time, but only `cpuParallelism` count can be non-suspended
+     * at the same time.
+     *
+     * @see cpuTaskSemaphore
+     */
+    private val tasksDispatcher = Dispatchers.IO.limitedParallelism(cpuParallelism)
+
+    /**
+     * Let's look at the situation where
+     * 100 tasks are *running* as in they have coroutines created and their [taskEventScope] active,
+     * but the [cpuParallelism] is much lower.
+     *
+     * This situation is somewhat undesirable because we technically report that 100 tasks are executing, but in reality
+     * only [cpuParallelism] of them are.
+     *
+     * So this semaphore is here to help to balance the number of existing task coroutines with the number of things that
+     * can actually execute at the same time.
+     *
+     * @see ExecutionPool.CpuIntensive
+     */
+    private val cpuTaskSemaphore = Semaphore(cpuParallelism)
 
     /**
      * Runs the given set of tasks, and returns the result of all tasks that were executed, including dependencies.
@@ -58,7 +84,7 @@ class TaskExecutor(
      * fails with a [UserReadableError] in [FAIL_FAST][Mode.FAIL_FAST] mode.
      */
     // Dispatch on default dispatcher, execute on tasks dispatcher
-    suspend fun run(tasksToRun: Set<TaskId>): Map<TaskId, ExecutionResult> = withContext(Dispatchers.Default) {
+    suspend fun run(tasksToRun: Set<TaskId>): ExecutionResults = withContext(Dispatchers.Default) {
         require(tasksToRun.isNotEmpty()) { "tasksToRun cannot be empty" }
         spanBuilder("Run tasks")
             .setAttribute("root-tasks", tasksToRun.joinToString { it.value })
@@ -76,7 +102,7 @@ class TaskExecutor(
                         }
 
                         // this is just to unpack results (by that point, all tasks must have finished executing already)
-                        results.mapValues { it.value.await() }
+                        ExecutionResults(results.mapValues { it.value.await() })
                     } finally {
                         spanBuilder("Post graph execution hooks").use {
                             hookManager.runPostGraphExecutionHooks()
@@ -142,11 +168,11 @@ class TaskExecutor(
 
     private fun List<ExecutionResult>.partitionDependencyResults(): DependencyResults {
         // we don't use the stdlib's partition() here because we want to be type-safe and avoid casts
-        val successful = mutableListOf<TaskResult>()
+        val successful = mutableMapOf<TaskId, TaskResult>()
         val unsuccessful = mutableSetOf<ExecutionResult.Unsuccessful>()
         forEach {
             when (it) {
-                is ExecutionResult.Success -> successful.add(it.result)
+                is ExecutionResult.Success -> successful[it.taskId] = it.result
                 is ExecutionResult.Unsuccessful -> unsuccessful.add(it)
             }
         }
@@ -154,7 +180,7 @@ class TaskExecutor(
     }
 
     private data class DependencyResults(
-        val successful: List<TaskResult>,
+        val successful: Map<TaskId, TaskResult>,
         val unsuccessful: Set<ExecutionResult.Unsuccessful>,
     )
 
@@ -164,7 +190,7 @@ class TaskExecutor(
     context(_: BuildEventSink, _: TaskGraphExecutionUtils)
     private suspend fun runSingleTaskSafely(
         taskId: TaskId,
-        dependencyResults: List<TaskResult>,
+        dependencyResults: Map<TaskId, TaskResult>,
     ): ExecutionResult = try {
         val taskResult = runSingleTask(taskId, dependencyResults)
         ExecutionResult.Success(taskId, taskResult)
@@ -175,6 +201,7 @@ class TaskExecutor(
             Mode.FAIL_FAST -> when (e) {
                 is SoftTaskFailureException -> ExecutionResult.Failure(taskId, e)
                 is UserReadableError -> userReadableError("Task '${taskId.value}' failed: ${e.message}", exitCode = e.exitCode)
+                is DirectoryInUseException -> userReadableError("Task '${taskId.value}' failed: ${e.message}", cause = e)
                 else -> throw TaskExecutionFailed(taskId, e)
             }
         }
@@ -183,24 +210,28 @@ class TaskExecutor(
     context(_: BuildEventSink, executionUtils: TaskGraphExecutionUtils)
     private suspend fun runSingleTask(
         taskId: TaskId,
-        dependencyResults: List<TaskResult>,
-    ): TaskResult = spanBuilder("task ${taskId.value}").use {
+        dependencyResults: Map<TaskId, TaskResult>,
+    ): TaskResult {
         val task = graph.nameToTask[taskId] ?: error("Unable to find task by name: ${taskId.value}")
-        taskEventScope(
-            moniker = task.taskName.spec,
-            isInteractive = task is RunTask,
-        ) {
-            val mdcWithTaskName = MDCContext(MDC.getCopyOfContextMap() + ("amper-task-name" to taskId.value))
-            withContext(tasksDispatcher + mdcWithTaskName + CoroutineName("task:${taskId.value}")) {
-                task.run(
-                    dependenciesResult = dependencyResults,
-                    executionContext = TaskGraphExecutionContext(
-                        // TODO: Introduce a scoped event-based problem reporter?
-                        problemReporter = problemReporter,
-                        eventSink = contextOf<OperationEventSink>(),
-                        executionUtils = executionUtils,
-                    ),
-                )
+        return withTaskSemaphore(task) {
+            spanBuilder("task ${taskId.value}").use {
+                taskEventScope(
+                    moniker = task.taskName.spec,
+                    isInteractive = task is RunTask<*>,
+                ) {
+                    val mdcWithTaskName = MDCContext(MDC.getCopyOfContextMap() + ("amper-task-name" to taskId.value))
+                    withContext(tasksDispatcher + mdcWithTaskName + CoroutineName("task:${taskId.value}")) {
+                        task.run(
+                            executionContext = TaskGraphExecutionContext(
+                                // TODO: Introduce a scoped event-based problem reporter?
+                                problemReporter = problemReporter,
+                                eventSink = contextOf<OperationEventSink>(),
+                                executionUtils = executionUtils,
+                                dependencyResultProvider = MapDependencyResultProvider(dependencyResults),
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -213,6 +244,14 @@ class TaskExecutor(
             adjacent = { graph.dependencies[it] ?: emptyList() }
         ).onEach(::assertTaskIsKnown).count()
     )
+
+    private suspend inline fun <R> withTaskSemaphore(
+        task: Task<*>,
+        action: () -> R,
+    ): R = when (task.executionPool) {
+        ExecutionPool.CpuIntensive -> cpuTaskSemaphore.withPermit(action)
+        ExecutionPool.IoIntensive -> action()
+    }
 
     enum class Mode {
         /**

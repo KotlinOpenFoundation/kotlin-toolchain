@@ -13,9 +13,7 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.MUTABLE_MAP
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
-import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.asClassName
-import com.squareup.kotlinpoet.withIndent
 import java.io.File
 import java.nio.file.Path
 import java.util.*
@@ -35,6 +33,9 @@ import kotlin.io.path.relativeTo
  * @param qualifier a source set specific string to be used in the converted resources file names
  *  internally. Must be consistent with the value passed to [prepareResources].
  * @param packagingDir is a relative path for resource packaging to be used to load resources at runtime.
+ * @param generateResourceContentHashAnnotation if `true` then the accessors are annotated with `@ResourceContentHash`,
+ *  which holds a hash of the content of the resource. A client such as Compose Hot Reload can use it to determine
+ *  whether the content of a resource has changed. The annotation is only available since Compose 1.10.0.
  * @param preparedResourcesDirectory the output directory of the [prepareResources] step.
  * @param outputSourceDirectory the generated source directory; the package directories hierarchy will be created in the
  *  directory if needed.
@@ -44,6 +45,7 @@ fun generateResourceAccessors(
     qualifier: String,
     packagingDir: String,
     makeAccessorsPublic: Boolean,
+    generateResourceContentHashAnnotation: Boolean,
     preparedResourcesDirectory: Path,
     outputSourceDirectory: Path,
     resClassName: String,
@@ -74,6 +76,7 @@ fun generateResourceAccessors(
         moduleDir = packagingDir,
         isPublic = makeAccessorsPublic,
         resClassName = resClassName,
+        generateResourceContentHashAnnotation = generateResourceContentHashAnnotation,
     ).forEach { it.writeTo(outputSourceDirectory) }
 }
 
@@ -85,7 +88,7 @@ fun generateResourceAccessors(
 //
 // if accessor initializers are extracted from the single object but located in the same file
 // then a build may fail with: org.jetbrains.org.objectweb.asm.ClassTooLargeException: Class too large: Res$drawable
-private const val ITEMS_PER_FILE_LIMIT = 500
+private const val ITEMS_PER_FILE_LIMIT = 100
 
 private fun getAccessorsSpecs(
     //type -> id -> items
@@ -95,6 +98,7 @@ private fun getAccessorsSpecs(
     moduleDir: String,
     isPublic: Boolean,
     resClassName: String,
+    generateResourceContentHashAnnotation: Boolean,
 ): List<FileSpec> {
     val resModifier = if (isPublic) KModifier.PUBLIC else KModifier.INTERNAL
     val files = mutableListOf<FileSpec>()
@@ -114,6 +118,7 @@ private fun getAccessorsSpecs(
                     resModifier,
                     idToResources.subMap(ids.first(), true, ids.last(), true),
                     resClassName,
+                    generateResourceContentHashAnnotation,
                 )
             )
         }
@@ -131,24 +136,57 @@ private fun getChunkFileSpec(
     resModifier: KModifier,
     idToResources: Map<String, List<ResourceItem>>,
     resClassName: String,
+    generateResourceContentHashAnnotation: Boolean,
 ): FileSpec {
     return FileSpec.builder(packageName, fileName).also { chunkFile ->
         chunkFile.addAnnotation(
             AnnotationSpec.builder(ClassName("kotlin", "OptIn"))
-                .addMember("org.jetbrains.compose.resources.InternalResourceApi::class")
+                .addMember("%T::class", internalAnnotationClass)
                 .build()
         )
 
-        val objectSpec = TypeSpec.objectBuilder(chunkClassName).also { typeObject ->
-            typeObject.addModifiers(KModifier.PRIVATE)
-            val properties = idToResources.keys.map { resName ->
-                PropertySpec.builder(resName, type.getClassName())
-                    .delegate("\nlazy·{ %N() }", "init_$resName")
-                    .build()
+        chunkFile.addProperty(
+            PropertySpec.builder("MD", String::class)
+                .addModifiers(KModifier.PRIVATE, KModifier.CONST)
+                .initializer("%S", moduleDir)
+                .build()
+        )
+
+        idToResources.forEach { [resName, items] ->
+            val initializer = CodeBlock.builder()
+                .beginControlFlow("lazy {")
+                .apply {
+                    if (type.requiresKeyName()) {
+                        add("%T(%S, %S, setOf(\n", type.getClassName(), "$type:$resName", resName)
+                    } else {
+                        add("%T(%S, setOf(\n", type.getClassName(), "$type:$resName")
+                    }
+                    items.forEach { item ->
+                        add("  %T(setOf(", resourceItemClass)
+                        addQualifiers(item)
+                        add("), ")
+                        //file separator should be '/' on all platforms
+                        add("\"${'$'}{MD}${item.path.invariantSeparatorsPathString}\", ${item.offset}, ${item.size}")
+                        add("),\n")
+                    }
+                    add("))\n")
+                }
+                .endControlFlow()
+                .build()
+
+            val accessorBuilder = PropertySpec.builder(resName, type.getClassName(), resModifier)
+                .receiver(ClassName(packageName, resClassName, type.accessorName))
+                .delegate(initializer)
+            if (generateResourceContentHashAnnotation) {
+                accessorBuilder.addAnnotation(
+                    AnnotationSpec.builder(resourceContentHashAnnotationClass)
+                        .useSiteTarget(AnnotationSpec.UseSiteTarget.DELEGATE)
+                        .addMember("%L", items.fold(0) { acc, item -> ((acc * 31) + item.contentHash) })
+                        .build()
+                )
             }
-            typeObject.addProperties(properties)
-        }.build()
-        chunkFile.addType(objectSpec)
+            chunkFile.addProperty(accessorBuilder.build())
+        }
 
         //__collect${chunkClassName}Resources function
         chunkFile.addFunction(
@@ -161,47 +199,11 @@ private fun getChunkFileSpec(
                 )
                 .also { collectFun ->
                     idToResources.keys.forEach { resName ->
-                        collectFun.addStatement("map.put(%S, $chunkClassName.%N)", resName, resName)
+                        collectFun.addStatement("map.put(%S, %N.%N.%N)", resName, resClassName, type.accessorName, resName)
                     }
                 }
                 .build()
         )
-
-        idToResources.forEach { [resName, items] ->
-            val accessor = PropertySpec.builder(resName, type.getClassName(), resModifier)
-                .receiver(ClassName(packageName, resClassName, type.accessorName))
-                .getter(FunSpec.getterBuilder().addStatement("return $chunkClassName.%N", resName).build())
-                .build()
-            chunkFile.addProperty(accessor)
-
-            val initializer = FunSpec.builder("init_$resName")
-                .addModifiers(KModifier.PRIVATE)
-                .returns(type.getClassName())
-                .addStatement(
-                    CodeBlock.builder()
-                        .add("return %T(\n", type.getClassName()).withIndent {
-                            add("%S,", "$type:$resName")
-                            if (type.requiresKeyName()) add(" %S,", resName)
-                            withIndent {
-                                add("\nsetOf(\n").withIndent {
-                                    items.forEach { item ->
-                                        add("%T(", resourceItemClass)
-                                        add("setOf(").addQualifiers(item).add("), ")
-                                        //file separator should be '/' on all platforms
-                                        add("\"$moduleDir${item.path.invariantSeparatorsPathString}\", ")
-                                        add("${item.offset}, ${item.size}")
-                                        add("),\n")
-                                    }
-                                }
-                                add(")\n")
-                            }
-                        }
-                        .add(")")
-                        .build().toString()
-                )
-                .build()
-            chunkFile.addFunction(initializer)
-        }
     }.build()
 }
 
@@ -214,9 +216,8 @@ private fun File.fileToResourceItems(
     if (typeAndQualifiers.isEmpty()) return null
 
     val typeString = typeAndQualifiers.first().lowercase()
-    val qualifiers = typeAndQualifiers.takeLast(typeAndQualifiers.size - 1)
+    val qualifiers = typeAndQualifiers.drop(1)
     val path = file.toPath().relativeTo(relativeTo)
-
 
     if (typeString == "string") {
         error("Forbidden directory name '$dirName'! String resources should be declared in 'values/strings.xml'.")
@@ -232,7 +233,15 @@ private fun File.fileToResourceItems(
     }
 
     val type = ResourceType.fromString(typeString) ?: error("Unknown resource type: '$typeString'.")
-    return listOf(ResourceItem(type, qualifiers, file.nameWithoutExtension.asUnderscoredIdentifier(), path))
+    return listOf(
+        ResourceItem(
+            type,
+            qualifiers,
+            file.nameWithoutExtension.asUnderscoredIdentifier(),
+            path,
+            file.resourceContentHash()
+        )
+    )
 }
 
 private fun getValueResourceItems(dataFile: File, qualifiers: List<String>, path: Path): List<ResourceItem> {
@@ -263,7 +272,15 @@ private fun getValueResourceItem(
     path: Path
 ): ResourceItem {
     val record = ValueResourceRecord.createFromString(recordString)
-    return ResourceItem(record.type, qualifiers, record.key.asUnderscoredIdentifier(), path, offset, size)
+    return ResourceItem(
+        record.type,
+        qualifiers,
+        record.key.asUnderscoredIdentifier(),
+        path,
+        record.content.hashCode(),
+        offset,
+        size
+    )
 }
 
 private fun sortResources(
@@ -287,18 +304,22 @@ private fun ResourceType.requiresKeyName() =
 
 private val resourceItemClass = ClassName("org.jetbrains.compose.resources", "ResourceItem")
 
-private val internalAnnotation = AnnotationSpec.builder(
-    ClassName("org.jetbrains.compose.resources", "InternalResourceApi")
-).build()
+private val internalAnnotation = AnnotationSpec.builder(internalAnnotationClass).build()
+
+private val resourceContentHashAnnotationClass = ClassName("org.jetbrains.compose.resources", "ResourceContentHash")
+
+private val languageRegex = Regex("[a-z]{2,3}") // ISO 639
+private val scriptRegex = Regex("[A-Z][a-z]{3}") // ISO 15924
+private val regionAlpha2Regex = Regex("[A-Z]{2}") // ISO 3166-1 alpha-2
+private val regionNumericRegex = Regex("[0-9]{3}") // UN M.49
+private val androidRegionRegex = Regex("r[A-Z]{2}|r[0-9]{3}") // Android `r` prefix
 
 private fun CodeBlock.Builder.addQualifiers(resourceItem: ResourceItem): CodeBlock.Builder {
     val languageQualifier = ClassName("org.jetbrains.compose.resources", "LanguageQualifier")
+    val scriptQualifier = ClassName("org.jetbrains.compose.resources", "ScriptQualifier")
     val regionQualifier = ClassName("org.jetbrains.compose.resources", "RegionQualifier")
     val themeQualifier = ClassName("org.jetbrains.compose.resources", "ThemeQualifier")
     val densityQualifier = ClassName("org.jetbrains.compose.resources", "DensityQualifier")
-
-    val languageRegex = Regex("[a-z]{2,3}")
-    val regionRegex = Regex("r[A-Z]{2}")
 
     val qualifiersMap = mutableMapOf<ClassName, String>()
 
@@ -309,7 +330,9 @@ private fun CodeBlock.Builder.addQualifiers(resourceItem: ResourceItem): CodeBlo
         qualifiersMap[className] = qualifier
     }
 
-    resourceItem.qualifiers.forEach { q ->
+    var bcpConsumed = false
+
+    resourceItem.qualifiers.forEachIndexed { index, q ->
         when (q) {
             "light",
             "dark" -> {
@@ -326,11 +349,28 @@ private fun CodeBlock.Builder.addQualifiers(resourceItem: ResourceItem): CodeBlo
             }
 
             else -> when {
+                q.startsWith("b+") -> {
+                    if (index != 0) {
+                        error("BCP 47 'b+' segment must be the first qualifier in '${resourceItem.path}'.")
+                    }
+                    val [language, script, region] = expandBcpQualifier(q, resourceItem.path)
+                    language?.let { saveQualifier(languageQualifier, it) }
+                    script?.let { saveQualifier(scriptQualifier, it) }
+                    region?.let { saveQualifier(regionQualifier, it) }
+                    bcpConsumed = true
+                }
+
                 q.matches(languageRegex) -> {
+                    if (bcpConsumed) {
+                        error("Locale qualifier '$q' cannot follow a BCP 47 segment in '${resourceItem.path}'.")
+                    }
                     saveQualifier(languageQualifier, q)
                 }
 
-                q.matches(regionRegex) -> {
+                q.matches(androidRegionRegex) -> {
+                    if (bcpConsumed) {
+                        error("Locale qualifier '$q' cannot follow a BCP 47 segment in '${resourceItem.path}'.")
+                    }
                     saveQualifier(regionQualifier, q)
                 }
 
@@ -338,20 +378,59 @@ private fun CodeBlock.Builder.addQualifiers(resourceItem: ResourceItem): CodeBlo
             }
         }
     }
+
     qualifiersMap[themeQualifier]?.let { q -> add("%T.${q.uppercase()}, ", themeQualifier) }
     qualifiersMap[densityQualifier]?.let { q -> add("%T.${q.uppercase()}, ", densityQualifier) }
     qualifiersMap[languageQualifier]?.let { q -> add("%T(\"$q\"), ", languageQualifier) }
-    qualifiersMap[regionQualifier]?.let { q ->
-        val lang = qualifiersMap[languageQualifier]
-        if (lang == null) {
-            error("Region qualifier must be used only with language.\nFile: ${resourceItem.path}")
+
+    if (bcpConsumed) {
+        qualifiersMap[scriptQualifier]?.let { q -> add("%T(\"$q\"), ", scriptQualifier) }
+        qualifiersMap[regionQualifier]?.let { q -> add("%T(\"$q\"), ", regionQualifier) }
+    } else {
+        qualifiersMap[regionQualifier]?.let { q ->
+            val lang = qualifiersMap[languageQualifier]
+            if (lang == null) {
+                error("Region qualifier must be used only with language.\nFile: ${resourceItem.path}")
+            }
+            val langAndRegion = "$lang-$q"
+            if (!resourceItem.path.toString().contains("-$langAndRegion")) {
+                error("Region qualifier must be declared after language: '$langAndRegion'.\nFile: ${resourceItem.path}")
+            }
+            // NOTE: The compose-multiplatform plugin uses `q.takeLast(2)` here, which cuts the numeric regions
+            //  (`r419` -> `19`) that it accepts since the BCP 47 support, so they never match at runtime.
+            add("%T(\"${q.removePrefix("r")}\"), ", regionQualifier)
         }
-        val langAndRegion = "$lang-$q"
-        if (!resourceItem.path.toString().contains("-$langAndRegion")) {
-            error("Region qualifier must be declared after language: '$langAndRegion'.\nFile: ${resourceItem.path}")
-        }
-        add("%T(\"${q.takeLast(2)}\"), ", regionQualifier)
     }
 
     return this
+}
+
+private fun expandBcpQualifier(segment: String, path: Path): Triple<String?, String?, String?> {
+    val subtags = segment.removePrefix("b+").split("+")
+    var language: String? = null
+    var script: String? = null
+    var region: String? = null
+    var lastKind = -1
+    for ([index, subtag] in subtags.withIndex()) {
+        val kind = when {
+            subtag.matches(languageRegex)      -> 0
+            subtag.matches(scriptRegex)        -> 1
+            subtag.matches(regionAlpha2Regex)  -> 2
+            subtag.matches(regionNumericRegex) -> 2
+            else -> error("Malformed BCP 47 subtag '$subtag' in '$path'.")
+        }
+        if (index == 0 && kind != 0) {
+            error("BCP 47 segment must start with a language subtag in '$path'.")
+        }
+        if (kind <= lastKind) {
+            error("BCP 47 subtags must follow language -> script -> region order in '$path'.")
+        }
+        when (kind) {
+            0 -> language = subtag
+            1 -> script = subtag
+            2 -> region = subtag
+        }
+        lastKind = kind
+    }
+    return Triple(language, script, region)
 }

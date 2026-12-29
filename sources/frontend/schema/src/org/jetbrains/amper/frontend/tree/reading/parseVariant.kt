@@ -4,6 +4,7 @@
 
 package org.jetbrains.amper.frontend.tree.reading
 
+import org.jetbrains.amper.frontend.asFileBuildProblemSource
 import org.jetbrains.amper.frontend.contexts.Contexts
 import org.jetbrains.amper.frontend.schema.SchemaMavenCoordinates
 import org.jetbrains.amper.frontend.tree.TreeDiagnosticId
@@ -153,7 +154,7 @@ internal fun parseVariant(
     is TaskActionVariantDeclaration -> {
         val tag = value.tag
         if (tag == null) {
-            reporter.reportMessage(MissingTaskActionType(element = value.psi, taskActionType = type.declaration))
+            reporter.reportMessage(MissingTaskActionType(source = value.trace.asFileBuildProblemSource(), taskActionType = type.declaration))
             return errorNode(value, type)
         }
         val requestedTypeName = tag.text.removePrefix("!")
@@ -161,7 +162,7 @@ internal fun parseVariant(
         if (variant == null) {
             reporter.reportMessage(
                 InvalidTaskActionType(
-                    element = tag,
+                    source = tag.trace.asFileBuildProblemSource(),
                     invalidType = requestedTypeName,
                     taskActionType = type.declaration,
                 )
@@ -207,16 +208,24 @@ internal enum class DependencyTypeInferenceResult {
 }
 
 context(_: Contexts, _: ParsingConfig, _: ProblemReporter)
-private fun inferDependencyType(psi: YamlValue, isScoped: Boolean): DependencyTypeInferenceResult = when (psi) {
+private fun inferDependencyType(value: YamlValue, isScoped: Boolean): DependencyTypeInferenceResult = when (value) {
     is YamlValue.Mapping ->
         // First, try to find known keys.
-        tryInferTypeFromKnownKeys(psi)
-        // Then try to infer a type from the key text value. Fail if we know dependency can't have scope (thus only [YamlValue.Scalar] should be here).
-            ?: (if (isScoped) psi.keyValues.singleOrNull()?.key?.psi?.text?.let { inferDependencyTypeFromStringKey(it) } else Failed)
+        tryInferTypeFromKnownKeys(value)
+        // Then try to infer a type from the key text value. Only a scoped dependency can be written as
+        // a mapping like `groupId: { groupId: ..., artifactId: ... }`: an unscoped one (which can only
+        // be a [YamlValue.Scalar] here) has no keys to infer the type from, so it fails right away.
+            ?: (if (isScoped) value.keyValues.singleOrNull()?.key?.keyText?.let { inferDependencyTypeFromStringKey(it) } else Failed)
             ?: Failed
-    is YamlValue.Scalar -> inferDependencyTypeFromStringKey(psi.textValue)
+    is YamlValue.Scalar -> inferDependencyTypeFromStringKey(value.textValue)
     else -> Failed
 }
+
+/**
+ * The text of the [YamlValue] used as a mapping key, or `null` if the key is not a scalar.
+ */
+private val YamlValue.keyText: String?
+    get() = (this as? YamlValue.Scalar)?.textValue
 
 // !Warning! Sets in internal maps must have no intersections.
 private val knownPropertiesDiscriminatedTypes = mapOf(

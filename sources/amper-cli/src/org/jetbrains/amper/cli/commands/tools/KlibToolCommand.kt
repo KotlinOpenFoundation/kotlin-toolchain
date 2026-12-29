@@ -8,7 +8,6 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.option
-import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.cli.commands.AmperSubcommand
 import org.jetbrains.amper.cli.context.GlobalCliContext
 import org.jetbrains.amper.cli.context.ProjectCliContext
@@ -19,8 +18,8 @@ import org.jetbrains.amper.core.downloader.Downloader
 import org.jetbrains.amper.frontend.kotlinVersion
 import org.jetbrains.amper.frontend.schema.DefaultVersions
 import org.jetbrains.amper.frontend.schema.DiscouragedDirectDefaultVersionAccess
-import org.jetbrains.amper.intellij.CommandLineUtils
-import org.jetbrains.amper.jvm.getDefaultJdk
+import org.jetbrains.amper.cli.quoting.quoteForCurrentPlatform
+import org.jetbrains.amper.jvm.getDefaultJdkInCommand
 import org.jetbrains.amper.kotlin.native.downloadAndExtractKotlinNative
 import org.jetbrains.amper.processes.ProcessInput
 import org.jetbrains.amper.processes.output.ProcessOutputMode
@@ -71,16 +70,12 @@ internal class KlibToolCommand : AmperSubcommand(name = "klib") {
             userReadableError("The klib tool is not present or not executable: $klibExecutable")
         }
 
-        val jdk = standaloneOperationProgressWidget(cliContext.terminal) {
-            context(cliContext.problemReporter) {
-                // we always use the default JDK to run the Kotln/Native compiler
-                cliContext.jdkProvider.getDefaultJdk()
-            }
-        }
+        // we always use the default JDK to run the Kotln/Native compiler
+        val jdk = getDefaultJdkInCommand(cliContext)
 
         val cmd = listOf(klibExecutable.pathString) + klibArguments
         val result = runProcess(
-            command = CommandLineUtils.quoteCommandLineForCurrentPlatform(cmd),
+            command = quoteForCurrentPlatform(cmd),
             configureEnvironment = {
                 // The klib tool is a script that needs a JVM to run. We don't want to rely on the ambient JAVA_HOME
                 // (which may be unset or point to an unsuitable JDK), so we use the JDK provisioned by the toolchain.

@@ -4,6 +4,7 @@
 
 package org.jetbrains.amper.cli.test.web
 
+import io.opentelemetry.api.common.AttributeKey
 import org.jetbrains.amper.cli.test.CliTestBase
 import org.jetbrains.amper.cli.test.utils.assertFileExists
 import org.jetbrains.amper.cli.test.utils.assertStderrContains
@@ -13,11 +14,15 @@ import org.jetbrains.amper.cli.test.utils.runSlowTest
 import org.jetbrains.amper.test.AmperCliResult
 import org.jetbrains.amper.test.spans.spansNamed
 import org.junit.jupiter.api.Tag
+import java.io.File
+import java.nio.file.Path
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.div
 import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.fileSize
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.walk
 import kotlin.io.path.writeText
@@ -26,6 +31,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 @Tag("cli-test-group-web")
 class WasmJsProjectsTest : CliTestBase() {
@@ -161,6 +167,34 @@ class WasmJsProjectsTest : CliTestBase() {
     }
 
     @Test
+    fun `wasm js link libraries contain only klibs`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("wasm-js-app-with-compose"),
+            "build",
+        )
+
+        val linkSpan = result.readTelemetrySpans()
+            .spansNamed("kotlin-wasm_js-link")
+            .assertSingle()
+        val compilerArgs = linkSpan.attributes[AttributeKey.stringArrayKey("compiler-args")]
+            ?: fail("The 'compiler-args' attribute is missing in the ${linkSpan.name} span")
+        val libraries = compilerArgs
+            .zipWithNext()
+            .lastOrNull { it.first == "-libraries" }
+            ?.second
+            ?.split(File.pathSeparator)
+            ?: fail("The '-libraries' argument is missing from the link compiler args: $compilerArgs")
+
+        assertTrue(libraries.isNotEmpty(), "Expected the link to receive libraries, but got none")
+        val nonKlibs = libraries.filterNot { it.endsWith(".klib") }
+        assertTrue(
+            nonKlibs.isEmpty(),
+            "The '-libraries' argument of a web link must only contain klibs, " +
+                    "but it also has jars (e.g. of compiler plugins): $nonKlibs",
+        )
+    }
+
+    @Test
     fun `wasm js app compose resources are packaged into the app output`() = runSlowTest {
         val result = runCli(
             projectDir = testProject("wasm-js-app-with-compose-resources"),
@@ -207,7 +241,7 @@ class WasmJsProjectsTest : CliTestBase() {
             product: wasm-js/app
 
             repositories:
-              - https://packages.jetbrains.team/maven/p/cmp/dev/
+              - https://cache-redirector.jetbrains.com/packages.jetbrains.team/maven/p/cmp/dev/
 
             dependencies:
               - ${'$'}compose.foundation
@@ -258,6 +292,36 @@ class WasmJsProjectsTest : CliTestBase() {
     }
 
     @Test
+    fun `wasm js app gets the runtime files of skiko extension modules`() = runSlowTest {
+        val projectDir = testProject("wasm-js-app")
+
+        // skiko-platform brings skiko-ganesh transitively, and its own runtime archive has no runtime files
+        (projectDir / "module.yaml").writeText(
+            """
+            product: wasm-js/app
+
+            dependencies:
+              - org.jetbrains.skiko:skiko-skottie-wasm-js:0.158.0
+              - org.jetbrains.skiko:skiko-platform-wasm-js:0.158.0
+            """.trimIndent()
+        )
+
+        val result = runCli(projectDir = projectDir, "build")
+
+        assertSkikoRuntimeFiles(
+            appOutput = result.getTaskOutputPath(":wasm-js-app:buildWasmJsAppWasmJsDebug"),
+            expectedFiles = [
+                "skiko.mjs",
+                "skiko.wasm",
+                "skiko-ganesh.mjs",
+                "skiko-ganesh.wasm",
+                "skiko-skottie.mjs",
+                "skiko-skottie.wasm",
+            ],
+        )
+    }
+
+    @Test
     fun `wasm js app tests should fail on a page error`() = runSlowTest {
         val result = runCli(
             projectDir = testProject("wasm-js-app-with-page-error"),
@@ -268,6 +332,54 @@ class WasmJsProjectsTest : CliTestBase() {
 
         result.assertStderrContains("An error occurred on the page while running Kotlin/Wasm")
         result.assertStderrContains("Intentional page error from the test module")
+    }
+
+    @Test
+    fun `wasm js app tests don't touch a package json in a parent directory`() = runSlowTest {
+        checkPlaywrightIsInstalledInTaskDirectory(
+            parentFiles = mapOf("package.json" to """{ "name": "parent", "private": true }"""),
+        )
+    }
+
+    @Test
+    fun `wasm js app tests don't touch a pnpm workspace in a parent directory`() = runSlowTest {
+        checkPlaywrightIsInstalledInTaskDirectory(
+            parentFiles = mapOf(
+                "package.json" to """{ "name": "parent", "private": true }""",
+                "pnpm-workspace.yaml" to "packages:\n  - \".\"\n",
+            ),
+        )
+    }
+
+    /**
+     * Runs the tests of a Wasm app with the given [parentFiles] located in a common parent directory of the project and
+     * of the build directory, and checks that Playwright is installed without affecting that parent directory.
+     */
+    private suspend fun checkPlaywrightIsInstalledInTaskDirectory(parentFiles: Map<String, String>) {
+        parentFiles.forEach { [name, content] -> (tempRoot / name).writeText(content) }
+
+        val result = runCli(
+            projectDir = testProject("wasm-js-app"),
+            "test",
+            // the project has a test that fails on purpose
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+        // ensures that the browser was installed, and that the tests were actually run in it
+        result.assertStderrContains("Kotlin/Wasm WASM_JS tests failed for module 'wasm-js-app'")
+
+        val playwrightProject = result.getTaskOutputPath(":wasm-js-app:testWasmJsDebug") / "playwright-project"
+        assertFileExists(playwrightProject / "node_modules" / "playwright" / "cli.js")
+
+        parentFiles.forEach { [name, content] ->
+            assertEquals(content, (tempRoot / name).readText(), "$name of the parent directory must not be modified")
+        }
+        val pnpmFiles = ["package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml", "node_modules"]
+        assertEquals(
+            expected = parentFiles.keys,
+            actual = pnpmFiles.filter { (tempRoot / it).exists() }.toSet(),
+            message = "pnpm must not create files in the parent directory",
+        )
     }
 
     @Test
@@ -320,6 +432,18 @@ class WasmJsProjectsTest : CliTestBase() {
         assertFalse(testReports.exists(), "Expected no test reports when tests are skipped, but found: $testReports")
     }
 
+    /**
+     * Asserts that [appOutput] contains exactly the [expectedFiles] of the Skiko runtime, without the files of the Skiko
+     * archives that Wasm apps don't use (the D8 loader and the symbols re-exported for Kotlin/JS).
+     */
+    private fun assertSkikoRuntimeFiles(appOutput: Path, expectedFiles: Set<String>) {
+        val actualFiles = appOutput.listDirectoryEntries()
+            .map { it.name }
+            .filter { "skiko" in it || "reexport" in it || it == "META-INF" }
+            .toSortedSet()
+        assertEquals(expectedFiles.toSortedSet(), actualFiles, "Unexpected set of Skiko runtime files in $appOutput")
+    }
+
     private fun AmperCliResult.checkComposeApplication() {
 
         val buildWasmJs = getTaskOutputPath(":wasm-js-app-with-compose:buildWasmJsAppWasmJsDebug")
@@ -331,8 +455,6 @@ class WasmJsProjectsTest : CliTestBase() {
         val importObjectMjsFile = buildWasmJs / "$baseName.import-object.mjs"
         val jsBuiltinsMjs = buildWasmJs / "$baseName.js-builtins.mjs"
         val indexHtml = buildWasmJs / "index.html"
-        val skikoMjs = buildWasmJs / "skiko.mjs"
-        val skikoWasm = buildWasmJs / "skiko.wasm"
 
         assertFileExists(wasmFile)
         assertFileExists(mainMjsFile)
@@ -353,8 +475,7 @@ class WasmJsProjectsTest : CliTestBase() {
             "    <script src=\"wasm-js-app-with-compose.mjs\" type=\"module\"></script>"
         )
 
-        assertFileExists(skikoMjs)
-        assertFileExists(skikoWasm)
+        assertSkikoRuntimeFiles(appOutput = buildWasmJs, expectedFiles = ["skiko.mjs", "skiko.wasm"])
 
         val vendors = buildWasmJs / "vendors"
 

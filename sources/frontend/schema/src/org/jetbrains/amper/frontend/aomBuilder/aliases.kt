@@ -4,19 +4,19 @@
 
 package org.jetbrains.amper.frontend.aomBuilder
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.SchemaBundle
-import org.jetbrains.amper.frontend.api.TraceableEnum
 import org.jetbrains.amper.frontend.api.TraceableString
+import org.jetbrains.amper.frontend.api.TraceableValue
+import org.jetbrains.amper.frontend.asFileBuildProblemSource
 import org.jetbrains.amper.frontend.diagnostics.FrontendDiagnosticId
 import org.jetbrains.amper.frontend.leaves
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElement
 import org.jetbrains.amper.frontend.schema.ModuleProduct
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
@@ -38,7 +38,7 @@ import org.jetbrains.annotations.Nls
  */
 context(problemReporter: ProblemReporter)
 internal fun mapAliasesToLeaves(
-    declaredAliases: Map<TraceableString, List<TraceableEnum<Platform>>>,
+    declaredAliases: Map<TraceableString, List<TraceableValue<Platform>>>,
     product: ModuleProduct,
 ): Map<TraceableString, Set<Platform>> = buildMap {
     val productLeafPlatforms = product.platforms.leaves
@@ -77,9 +77,12 @@ internal fun mapAliasesToLeaves(
     }
 }
 
-data class AliasesAreNotSupportedInSinglePlatformModule(override val element: PsiElement)
-    : PsiBuildProblem(Level.Warning, BuildProblemType.Generic) {
+data class AliasesAreNotSupportedInSinglePlatformModule(
+    override val source: FileBuildProblemSource,
+) : BuildProblem {
 
+    override val level: Level = Level.Warning
+    override val type: BuildProblemType = BuildProblemType.Generic
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasInSinglePlatformModule
     override val message: @Nls String
         get() = SchemaBundle.message("aliases.are.not.supported.in.single.platform.module")
@@ -87,13 +90,14 @@ data class AliasesAreNotSupportedInSinglePlatformModule(override val element: Ps
 
 data class AliasUsesNonLeafPlatform(
     val alias: TraceableString,
-    val nonLeafPlatform: TraceableEnum<Platform>,
+    val nonLeafPlatform: TraceableValue<Platform>,
     @UsedInIdePlugin
     val canBeExpandedTo: Set<Platform>?,
-) : PsiBuildProblem(Level.Error, BuildProblemType.Generic) {
+) : BuildProblem {
 
-    override val element: PsiElement
-        get() = nonLeafPlatform.extractPsiElement()
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.Generic
+    override val source: FileBuildProblemSource by lazy { nonLeafPlatform.asFileBuildProblemSource() }
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasUsesNonLeafPlatform
     override val message: @Nls String
         get() = SchemaBundle.message("alias.uses.non.leaf.platform", alias.value, nonLeafPlatform.value.pretty)
@@ -101,11 +105,12 @@ data class AliasUsesNonLeafPlatform(
 
 data class AliasWithNonLeafPlatformExpandsToNothing(
     val alias: TraceableString,
-    val nonLeafPlatform: TraceableEnum<Platform>,
-) : PsiBuildProblem(Level.Error, BuildProblemType.Generic) {
+    val nonLeafPlatform: TraceableValue<Platform>,
+) : BuildProblem {
 
-    override val element: PsiElement
-        get() = nonLeafPlatform.extractPsiElement()
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.Generic
+    override val source: FileBuildProblemSource by lazy { nonLeafPlatform.asFileBuildProblemSource() }
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasExpandsToNothing
     override val message: @Nls String
         get() = SchemaBundle.message(
@@ -118,20 +123,22 @@ data class AliasWithNonLeafPlatformExpandsToNothing(
 
 data class AliasUsesUndeclaredPlatform(
     val alias: TraceableString,
-    val undeclaredPlatform: TraceableEnum<Platform>,
-) : PsiBuildProblem(Level.Error, BuildProblemType.Generic) {
+    val undeclaredPlatform: TraceableValue<Platform>,
+) : BuildProblem {
 
-    override val element: PsiElement
-        get() = undeclaredPlatform.extractPsiElement()
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.Generic
+    override val source: FileBuildProblemSource by lazy { undeclaredPlatform.asFileBuildProblemSource() }
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasUsesUndeclaredPlatform
     override val message: @Nls String
         get() = SchemaBundle.message("alias.uses.undeclared.platform", alias.value, undeclaredPlatform.value.pretty)
 }
 
-data class AliasIsEmpty(val alias: TraceableString) : PsiBuildProblem(Level.Error, BuildProblemType.Generic) {
+data class AliasIsEmpty(val alias: TraceableString) : BuildProblem {
 
-    override val element: PsiElement
-        get() = alias.extractPsiElement()
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.Generic
+    override val source: FileBuildProblemSource by lazy { alias.asFileBuildProblemSource() }
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasIsEmpty
     override val message: @Nls String
         get() = SchemaBundle.message("alias.is.empty", alias.value)
@@ -140,10 +147,11 @@ data class AliasIsEmpty(val alias: TraceableString) : PsiBuildProblem(Level.Erro
 data class AliasIntersectsWithNaturalHierarchy(
     val alias: TraceableString,
     val existingPlatform: Platform,
-) : PsiBuildProblem(Level.Warning, BuildProblemType.Generic) {
+) : BuildProblem {
 
-    override val element: PsiElement
-        get() = alias.extractPsiElement()
+    override val level: Level = Level.Warning
+    override val type: BuildProblemType = BuildProblemType.Generic
+    override val source: FileBuildProblemSource by lazy { alias.asFileBuildProblemSource() }
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.AliasIntersectsWithNaturalHierarchy
     override val message: @Nls String
         get() = SchemaBundle.message("alias.intersects.with.natural.hierarchy", alias.value, existingPlatform.pretty)

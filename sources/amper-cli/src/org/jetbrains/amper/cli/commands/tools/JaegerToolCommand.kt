@@ -32,21 +32,26 @@ import org.jetbrains.amper.cli.widgets.status.standaloneOperationProgressWidget
 import org.jetbrains.amper.core.downloader.Downloader
 import org.jetbrains.amper.core.extract.ExtractOptions
 import org.jetbrains.amper.core.extract.extractFileToCacheLocation
-import org.jetbrains.amper.intellij.CommandLineUtils
+import org.jetbrains.amper.cli.quoting.quoteForCurrentPlatform
 import org.jetbrains.amper.processes.output.ProcessOutputMode
 import org.jetbrains.amper.processes.runProcess
+import org.jetbrains.amper.stdlib.url.CustomizableUrl
 import org.jetbrains.amper.system.info.Arch
 import org.jetbrains.amper.system.info.OsFamily
 import org.jetbrains.amper.system.info.SystemInfo
 import org.jetbrains.amper.util.openBrowser
 import java.net.Socket
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.pathString
+import kotlin.io.path.readLines
+import kotlin.time.Duration.Companion.milliseconds
+
+private val JAEGER_DOWNLOAD_ROOT_URL = CustomizableUrl(
+    "https://github.com/jaegertracing/jaeger/releases/download", "KOTLIN_TOOLCHAIN_JAEGER_DOWNLOAD_ROOT_URL").url
 
 internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
 
@@ -64,7 +69,7 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
         .int().default(16686)
 
     private val version by option("--jaeger-version", help = "The version of Jaeger to download and run")
-        .default("1.64.0")
+        .default("2.23.0")
 
     private val jaegerArguments by argument(name = "jaeger_arguments").multiple()
 
@@ -91,13 +96,13 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
             // if the port is already in use jaeger will report it by itself and fail (and we should not open the browser)
             val shouldAutoOpenBrowser = openBrowser && !jaegerPortIsReady(port)
 
-            val jaegerDistUrl = "https://github.com/jaegertracing/jaeger/releases/download/v$version/jaeger-${version}-$osString-$archString.tar.gz"
+            val jaegerDistUrl = "$JAEGER_DOWNLOAD_ROOT_URL/v$version/jaeger-${version}-$osString-$archString.tar.gz"
             val file = standaloneOperationProgressWidget(terminal) {
                 Downloader.downloadFileToCacheLocation(jaegerDistUrl, userCacheRoot)
             }
             val root = extractFileToCacheLocation(file, userCacheRoot, ExtractOptions.STRIP_ROOT)
 
-            val executable = root.resolve("jaeger-all-in-one${if (os.family == OsFamily.Windows) ".exe" else ""}")
+            val executable = root.resolve("jaeger${if (os.family == OsFamily.Windows) ".exe" else ""}")
             val cmd = listOf(executable.pathString) + jaegerArguments
 
             coroutineScope {
@@ -112,7 +117,7 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
 
 
                 val result = runProcess(
-                    command = CommandLineUtils.quoteCommandLineForCurrentPlatform(cmd),
+                    command = quoteForCurrentPlatform(cmd),
                     outputMode = ProcessOutputMode.Inherit,
                 )
                 if (result.exitCode.value != 0) {
@@ -136,7 +141,7 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
         terminal.println("Found ${traceFiles.size} trace file(s), sending them to Jaeger")
 
         for (file in traceFiles) {
-            val jsonLines = Files.readAllLines(file)
+            val jsonLines = file.readLines()
             launch { sendTracesToJaeger(jsonLines) }
         }
     }
@@ -146,8 +151,10 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
             return []
         }
         return buildList {
-            for (folder in path.listDirectoryEntries()) {
-                val telemetryFolder = AmperBuildLogsRoot(folder).telemetryPath
+            for (entry in path.listDirectoryEntries()) {
+                if (entry.isRegularFile()) continue
+
+                val telemetryFolder = AmperBuildLogsRoot(entry).telemetryPath
                 if (telemetryFolder.exists()) {
                     addAll(
                         telemetryFolder
@@ -189,7 +196,7 @@ internal class JaegerToolCommand : AmperSubcommand(name = "jaeger") {
 
     private suspend fun awaitJaegerPortReady(shouldKeepTrying: () -> Boolean = { true }) {
         while (!jaegerPortIsReady(port) && shouldKeepTrying()) {
-            delay(10)
+            delay(10.milliseconds)
         }
     }
 

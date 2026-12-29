@@ -4,23 +4,27 @@
 
 package org.jetbrains.amper.frontend.diagnostics
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.frontend.SchemaBundle
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.contexts.MinimalModule
 import org.jetbrains.amper.frontend.diagnostics.helpers.visitEnumProperties
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElementOrNull
 import org.jetbrains.amper.frontend.schema.AmperLayout
 import org.jetbrains.amper.frontend.schema.Module
 import org.jetbrains.amper.frontend.schema.ProductType
 import org.jetbrains.amper.frontend.tree.TreeNode
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
 
-class UnsupportedLayoutBuildProblem(override val element: PsiElement): PsiBuildProblem(Level.Error, BuildProblemType.InconsistentConfiguration) {
+class UnsupportedLayoutBuildProblem(
+    override val source: FileBuildProblemSource,
+) : BuildProblem {
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.InconsistentConfiguration
 
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.UnsupportedLayout
     override val message: @Nls String = SchemaBundle.message("module.layout.unsupported")
@@ -35,8 +39,8 @@ object UnsupportedLayoutDiagnosticFactory: TreeDiagnosticFactory {
     ) {
         root.visitEnumProperties<Module, AmperLayout>(Module::layout) { prop, layout ->
             if (layout == AmperLayout.MAVEN_LIKE && minimalModule.product.type !in setOf(ProductType.JVM_APP, ProductType.JVM_LIB)) {
-                val element = prop.value.trace.extractPsiElementOrNull() ?: return@visitEnumProperties
-                problemReporter.reportMessage(UnsupportedLayoutBuildProblem(element))
+                val source = prop.value.trace.asFileBuildProblemSourceOrNull() ?: return@visitEnumProperties
+                problemReporter.reportMessage(UnsupportedLayoutBuildProblem(source))
             }
         }
     }

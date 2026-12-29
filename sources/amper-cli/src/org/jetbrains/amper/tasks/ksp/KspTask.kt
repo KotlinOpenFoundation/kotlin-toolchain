@@ -9,14 +9,18 @@ import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
 import org.jetbrains.amper.cli.logging.infoNoConsole
-import org.jetbrains.amper.compilation.CompilationUserSettings
-import org.jetbrains.amper.compilation.downloadNativeCompiler
-import org.jetbrains.amper.compilation.kotlinModuleName
+import org.jetbrains.amper.compilation.KotlinNativeCompiler
+import org.jetbrains.amper.compilation.jvmModuleName
+import org.jetbrains.amper.compilation.klibUniqueName
 import org.jetbrains.amper.compilation.serializableCompilationSettings
 import org.jetbrains.amper.compilation.singleLeafFragment
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.LeafFragment
@@ -29,8 +33,6 @@ import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies.Companion.toR
 import org.jetbrains.amper.frontend.dr.resolver.toIncrementalCacheResult
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.incrementalcache.executeForFiles
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
-import org.jetbrains.amper.jvm.getJdkOrUserError
 import org.jetbrains.amper.kotlin.native.toKonanPlatform
 import org.jetbrains.amper.ksp.Ksp
 import org.jetbrains.amper.ksp.KspCommonConfig
@@ -43,6 +45,7 @@ import org.jetbrains.amper.ksp.KspOutputPaths
 import org.jetbrains.amper.ksp.WebBackend
 import org.jetbrains.amper.ksp.downloadKspJars
 import org.jetbrains.amper.problems.reporting.ProblemReporter
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.stdlib.io.path.clean
 import org.jetbrains.amper.tasks.ClasspathElementType
 import org.jetbrains.amper.tasks.ClasspathProvider
@@ -55,7 +58,9 @@ import org.jetbrains.amper.tasks.artifacts.Selectors
 import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.identificationPhrase
 import org.jetbrains.amper.tasks.jvm.JvmCompileTask
+import org.jetbrains.amper.tasks.jvm.ProvideJdkTask
 import org.jetbrains.amper.tasks.native.NativeCompileKlibTask
+import org.jetbrains.amper.tasks.native.ProvideKotlinNativeCompilerTask
 import org.jetbrains.amper.tasks.web.WebCompileKlibTask
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
@@ -68,7 +73,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.extension
 
 internal class KspTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val module: AmperModule,
     private val isTest: Boolean,
     private val fragments: List<Fragment>,
@@ -78,9 +83,19 @@ internal class KspTask(
     private val tempRoot: AmperProjectTempRoot,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-    private val jdkProvider: JdkProvider,
     private val processRunner: ProcessRunner,
-): ArtifactTaskBase() {
+    private val jdkDependency: TaskDependency<ProvideJdkTask.Result>,
+    private val processorClasspathDependency: TaskDependency<KspProcessorClasspathTask.Result>,
+    private val nativeCompilerDependency: TaskDependency<ProvideKotlinNativeCompilerTask.Result>?,
+    private val classpathElements: List<TaskDependency<ClasspathProvider>>,
+    private val compilationDependencies: List<TaskDependency<TaskResult>>,
+): ArtifactTaskBase<KspTask.Result>() {
+
+    // Since the task runs third-party KSP processors, it's not known whether they will be CPU- or IO-intensive,
+    // so we conservatively assume they're CPU-intensive.
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
+
     private val mavenResolver = CliReportingMavenResolver(userCacheRoot, incrementalCache)
 
     private val leafFragment = fragments
@@ -122,23 +137,24 @@ internal class KspTask(
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
-        val jdk = jdkProvider.getJdkOrUserError(leafFragment.settings.jvm.jdk, sink = executionContext.eventSink)
+    override suspend fun run(): Result {
+        val jdk = jdkDependency.result.jdk
 
         val kspVersion = fragments.singleLeafFragment().settings.kotlin.ksp.version
         val kspJars = downloadKspCli(kspVersion)
         val ksp = Ksp(kspVersion, jdk, kspJars, processRunner)
 
-        val kspProcessorClasspath = dependenciesResult.filterIsInstance<KspProcessorClasspathTask.Result>()
-            .flatMap { it.processorClasspath }
+        val kspProcessorClasspath = processorClasspathDependency.result.processorClasspath
 
-        val compileJvmModuleDependencies = dependenciesResult.filterIsInstance<JvmCompileTask.Result>().flatMap { it.classesOutputRoots }
-        val compileNativeModuleDependencies = dependenciesResult.filterIsInstance<NativeCompileKlibTask.Result>()
+        val classpathElementResults = classpathElements.map { it.result }
+        val compileJvmModuleDependencies = classpathElementResults.filterIsInstance<JvmCompileTask.Result>()
+            .flatMap { it.classesOutputRoots }
+        val compilationDependencyResults = compilationDependencies.map { it.result }
+        val compileNativeModuleDependencies = compilationDependencyResults.filterIsInstance<NativeCompileKlibTask.Result>()
             .flatMap { it.dependencyKlibs + listOfNotNull(it.compiledKlib) }
-        val compileWebModuleDependencies = dependenciesResult.filterIsInstance<WebCompileKlibTask.Result>()
+        val compileWebModuleDependencies = compilationDependencyResults.filterIsInstance<WebCompileKlibTask.Result>()
             .mapNotNull { it.compiledKlib }
-        val additionalClasspath = dependenciesResult.filterIsInstance<ClasspathProvider>()
-            .flatMap { it.compileClasspath }
+        val additionalClasspath = classpathElementResults.flatMap { it.compileClasspath }
             .filter { it.extension != "aar" } // we get the extracted classes instead
         val compileLibraries = buildList {
             addAll(compileJvmModuleDependencies)
@@ -170,6 +186,7 @@ internal class KspTask(
             kspProcessorClasspath = kspProcessorClasspath,
             // TODO make sure we use the same JDK as for Kotlin compilation when it becomes customizable
             kotlinCompilationJdkHome = jdk.homeDir,
+            nativeCompilerDependency = nativeCompilerDependency,
         )
 
         return Result(
@@ -200,12 +217,18 @@ internal class KspTask(
         kspOutputPaths: KspOutputPaths,
         kspProcessorClasspath: List<Path>,
         kotlinCompilationJdkHome: Path,
+        nativeCompilerDependency: TaskDependency<ProvideKotlinNativeCompilerTask.Result>?,
     ) {
         val compilationSettings = fragments.singleLeafFragment().serializableCompilationSettings()
         val kspCompilationType = KspCompilationType.forPlatform(platform)
         val sources = (fragments.flatMap { it.sourceRoots } + additionalSourceDirs.map { it.path }).filter { it.exists() }
         val sharedConfig: KspConfig.Builder.() -> Unit = {
-            moduleName = module.kotlinModuleName(isTest = isTest)
+            // KSP sees the same module name as the compile task of the compilation it processes: the version-gated,
+            // group-qualified JVM module name for JVM/Android, and the qualified klib unique name otherwise.
+            moduleName = when (kspCompilationType) {
+                KspCompilationType.JVM -> module.jvmModuleName(compilationSettings.kotlin.compilerVersion, isTest)
+                else -> module.klibUniqueName(isTest)
+            }
 
             if (platform == Platform.COMMON) {
                 commonSourceRoots = sources
@@ -237,9 +260,12 @@ internal class KspTask(
                 sharedConfig()
                 targetName = platform.schemaValue
 
+                val nativeCompiler = requireNotNull(nativeCompilerDependency) {
+                    "${ProvideKotlinNativeCompilerTask::class.simpleName} result is not found in dependencies of $taskName"
+                }.result.compiler
                 // Add stdlib and platform libs manually like in the KSP Gradle plugin (AMPER-4398).
                 // https://github.com/google/ksp/blob/e1b8468309aeff7912420a202300751783d0b2c9/gradle-plugin/src/main/kotlin/com/google/devtools/ksp/gradle/KspAATask.kt#L474-L486
-                libraries = compileLibraries + provisionRequiredNativePlatformLibs(compilationSettings)
+                libraries = compileLibraries + provisionRequiredNativePlatformLibs(nativeCompiler)
             }
         }
         val legacyListMode = KspConfig.needsLegacyListMode(kspVersion)
@@ -284,10 +310,8 @@ internal class KspTask(
      *
      * KSP needs this to know about stdlib declarations (see AMPER-4398 for example failures).
      */
-    context(_: TaskGraphExecutionContext)
-    private suspend fun provisionRequiredNativePlatformLibs(compilationSettings: CompilationUserSettings): List<Path> {
-        val kotlinVersion = compilationSettings.kotlin.compilerVersion
-        val konanData = downloadNativeCompiler(kotlinVersion, userCacheRoot, jdkProvider).konanDistribution
+    private fun provisionRequiredNativePlatformLibs(nativeCompiler: KotlinNativeCompiler): List<Path> {
+        val konanData = nativeCompiler.konanDistribution
         return buildList {
             if (konanData.stdlibDir.exists()) {
                 add(konanData.stdlibDir)
@@ -305,4 +329,10 @@ internal class KspTask(
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(KspTask::class.java)
     }
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "ksp",
+        operationMoniker = "processing sources with KSP",
+    )
 }

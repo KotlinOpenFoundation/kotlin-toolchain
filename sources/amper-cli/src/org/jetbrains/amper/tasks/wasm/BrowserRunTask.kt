@@ -7,14 +7,15 @@ package org.jetbrains.amper.tasks.wasm
 import io.ktor.server.application.*
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
 import org.jetbrains.amper.engine.RunTask
+ import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.WebRunSettings
 import org.jetbrains.amper.util.BuildType
 import org.jetbrains.amper.util.openBrowser
@@ -22,20 +23,19 @@ import org.slf4j.LoggerFactory
 
 private const val defaultWebBrowserRunPort = 8080
 
-class BrowserRunTask(
-    override val taskName: TaskName,
+internal class BrowserRunTask(
+    override val taskName: Name,
     override val platform: Platform,
     override val buildType: BuildType,
     override val module: AmperModule,
     private val runSettings: WebRunSettings,
-) : RunTask {
+    private val builtAppDependency: TaskDependency<WasmJsBuildTaskBase.Result>,
+) : RunTask<EmptyTaskResult> {
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
+    override suspend fun run(): EmptyTaskResult {
         val port = runSettings.port ?: defaultWebBrowserRunPort
         val openBrowser = runSettings.openBrowser
-        val builtApp = dependenciesResult.requireSingleDependency<WasmJsBuildTaskBase.Result>().appPath
+        val builtApp = builtAppDependency.result.appPath
             ?: return EmptyTaskResult
 
         return coroutineScope {
@@ -62,4 +62,10 @@ class BrowserRunTask(
     }
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(compilation: Compilation) : CompilationTaskName<EmptyTaskResult>(
+        compilation = compilation,
+        internalName = "runWasmJsApp",
+        operationMoniker = "running Wasm JS app",
+    )
 }

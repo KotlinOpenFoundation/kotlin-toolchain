@@ -8,10 +8,14 @@ import com.github.ajalt.mordant.terminal.Terminal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.events.emitProgressUpdated
 import org.jetbrains.amper.events.payload.ProgressState
 import org.jetbrains.amper.events.sink.OperationEventSink
@@ -26,19 +30,23 @@ import org.slf4j.LoggerFactory
 import kotlin.io.path.Path
 import kotlin.time.Duration.Companion.seconds
 
-class PrepareIOSPlatformTask(
-    override val taskName: TaskName,
+internal class PrepareIOSPlatformTask(
+    override val taskName: Name,
     private val module: AmperModule,
     private val terminal: Terminal,
-) : Task {
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+) : Task<PrepareIOSPlatformTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     class Result(
         val destinations: List<XcodeDestination>,
     ) : TaskResult
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): Result = context(
+    override suspend fun run(): Result = context(
         executionContext.eventSink,
-        dependenciesResult.xcodeEnvironment(),
+        xcodeEnvironmentDependency.result.environment,
     ) {
         var destinations: List<XcodeDestination> = operationEventScope("Querying Xcode project destinations") {
             listXcodeDestinations(
@@ -47,7 +55,22 @@ class PrepareIOSPlatformTask(
             )
         }
 
-        var missingAnyIosDevicePlaceholder = destinations.find { it.isIosWithError() }
+        var missingAnyIosDevicePlaceholder = if (contextOf<XcodeEnvironment>().version < ComparableVersion("27.0")) {
+            /*
+             For Xcode versions < 27.0:
+             If there is no latest (corresponding to the Xcode version) iOS Simulator platform installed,
+             then destinations are reported like this:
+             ```text
+             Ineligible destinations for the "app" scheme:
+                     { platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device, error:iOS 26.5 is not installed. Please download and install the platform from Xcode > Settings > Components. }
+             ```
+             And no build is possible.
+             So if this is the case, we need to ensure the platform is downloaded before we build anything.
+
+             This behavior is fixed since 27.0, so this task doesn't really do anything besides listing destinations.
+            */
+            destinations.find { it.placeholderIosDeviceWithError() }
+        } else null
 
         if (missingAnyIosDevicePlaceholder == null) {
             return Result(
@@ -69,7 +92,7 @@ class PrepareIOSPlatformTask(
                     projectDir = module.xcodeProjectPath,
                     schemeName = IosConventions.SCHEME_NAME,
                 )
-                missingAnyIosDevicePlaceholder = destinations.find { it.isIosWithError() }
+                missingAnyIosDevicePlaceholder = destinations.find { it.placeholderIosDeviceWithError() }
                 if (missingAnyIosDevicePlaceholder == null) {
                     break
                 }
@@ -146,6 +169,12 @@ class PrepareIOSPlatformTask(
             downloaded = true
         }
     }
+
+    class Name(module: AmperModule) : ModuleTaskName<Result>(
+        module = module,
+        internalName = "downloadIosPlatform",
+        operationMoniker = "preparing iOS platform",
+    )
 }
 
 private const val MAX_DESTINATION_RETRIES = 20
@@ -153,4 +182,5 @@ private const val MAX_DESTINATION_RETRIES = 20
 // NBSP is here as well because `-downloadPlatform` uses it in its output, and it's not included into `\s` in regex.
 private val DownloadPercentRegex = """(\d+,\d+)[\u00A0\s]*?%""".toRegex()
 
-private fun XcodeDestination.isIosWithError() = platform == XcodebuildPlatform.iOS && error != null
+private fun XcodeDestination.placeholderIosDeviceWithError() =
+    platform == XcodebuildPlatform.iOS && error != null && isBuildOnly

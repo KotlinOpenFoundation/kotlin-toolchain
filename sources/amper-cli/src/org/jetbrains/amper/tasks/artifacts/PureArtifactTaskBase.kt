@@ -8,11 +8,11 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
+import org.jetbrains.amper.engine.ProjectTaskName
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.incrementalcache.IncrementalCache
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.api.Artifact
 import org.jetbrains.amper.tasks.artifacts.api.ArtifactSelector
 import java.io.File
@@ -36,16 +36,16 @@ abstract class PureArtifactTaskBase(
     buildOutputRoot: AmperBuildOutputRoot,
     private val incrementalCache: IncrementalCache,
     publicTaskMoniker: String,
-) : ArtifactTaskBase(), Serializable {
+) : ArtifactTaskBase<EmptyTaskResult>(), Serializable {
     private val extraInputs = mutableMapOf<String, String>()
     private lateinit var inputPaths: List<Path>
 
-    override val taskName: TaskName by lazy {
+    override val taskName: Name by lazy {
         val output = produces.singleOrNull()
             ?: error("Only a single output is possible for the automatic `taskName` deduction. " +
                     "Please override the `taskName` property manually if you have more than one output artifact.")
         val path = output.path.relativeTo(buildOutputRoot.path)
-        TaskName(
+        Name(
             internalName = path.pathString,
             operationMoniker = publicTaskMoniker,
         )
@@ -76,12 +76,10 @@ abstract class PureArtifactTaskBase(
             .flatten().distinct().map { it.path }.toList()
     }
 
-    abstract suspend fun run(executionContext: TaskGraphExecutionContext)
+    abstract suspend fun runIncrementally(executionContext: TaskGraphExecutionContext)
 
     context(executionContext: TaskGraphExecutionContext)
-    final override suspend fun run(
-        dependenciesResult: List<TaskResult>
-    ): TaskResult {
+    final override suspend fun run(): EmptyTaskResult {
         incrementalCache.execute(
             key = taskName.id.value,
             inputValues = extraInputs +
@@ -92,7 +90,7 @@ abstract class PureArtifactTaskBase(
                 path.createParentDirectories()
                 path.deleteRecursively()
             }
-            run(executionContext)
+            runIncrementally(executionContext)
             IncrementalCache.ExecutionResult(
                 outputFiles = produces.map { it.path }.filter { it.exists() },
             )
@@ -100,4 +98,12 @@ abstract class PureArtifactTaskBase(
 
         return EmptyTaskResult
     }
+
+    /**
+     * The name of a pure artifact task, deduced from its single output artifact path.
+     */
+    class Name(internalName: String, operationMoniker: String) : ProjectTaskName<EmptyTaskResult>(
+        internalName = internalName,
+        operationMoniker = operationMoniker,
+    )
 }

@@ -4,23 +4,25 @@
 
 package org.jetbrains.amper.schema.processing
 
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import org.intellij.lang.annotations.Language
 import org.jetbrains.amper.plugins.schema.model.PluginDeclarationsRequest
 import org.jetbrains.amper.plugins.schema.model.withoutOrigin
 import org.jetbrains.amper.problems.reporting.BuildProblemSource
 import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
-import org.jetbrains.amper.problems.reporting.FileWithRangesBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.GlobalBuildProblemSource
 import org.jetbrains.amper.problems.reporting.MultipleLocationsBuildProblemSource
 import org.jetbrains.amper.problems.reporting.NonIdealDiagnostic
+import org.jetbrains.amper.problems.reporting.Position
+import org.jetbrains.amper.problems.reporting.SourceRange
 import org.jetbrains.amper.test.TempDirExtension
-import org.jetbrains.amper.test.assertEqualsIgnoreLineSeparator
 import org.jetbrains.amper.test.assertEqualsWithDiff
+import org.jetbrains.amper.test.golden.SystemDependentGoldenFormatter
+import org.jetbrains.amper.test.golden.SystemLineSeparatorGoldenFormatter
+import org.jetbrains.amper.test.golden.assertContentEqualsGoldenFile
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.nio.file.Path
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 abstract class SchemaProcessorTestBase {
@@ -89,47 +91,47 @@ abstract class SchemaProcessorTestBase {
         val result = runSchemaProcessor(PluginDeclarationsRequest(listOf(request))).single()
 
         for (source in sources) {
-            data class Marker(val contents: String, val position: Int)
+            data class Marker(val contents: String, val position: Position)
 
             val markers = mutableListOf<Marker>()
             for (error in result.diagnostics) {
-                for (range in error.source.offsetRangesInFile(source.path)) {
-                    markers += Marker(contents = "/*{{*/", position = range.first)
-                    markers += Marker(contents = "/*}} ${error.message} */", position = range.last)
+                for (range in error.source.rangesInFile(source.path)) {
+                    markers += Marker(contents = "/*{{*/", position = range.start)
+                    markers += Marker(contents = "/*}} ${error.message} */", position = range.end)
                 }
             }
-            // Sorting all the markers to insert them one-by-one from the end to avoid offsets recalculation
+            // The markers are inserted one-by-one starting from the end of the text,
+            // so the insertions don't shift the positions of the markers that are not inserted yet (e.g. in the same line)
             markers.sortByDescending { it.position }
 
-            val markedContents = StringBuilder(source.contentsWithoutComments).run {
-                for ((contents, position) in markers) {
-                    insert(position, contents)
-                }
-                toString()
+            val lines = source.contentsWithoutComments.lines().map { StringBuilder(it) }
+            for (marker in markers) {
+                lines[marker.position.line].insert(marker.position.column, marker.contents)
             }
             assertEqualsWithDiff(
                 expected = source.contents,
-                actual = markedContents,
+                actual = lines.joinToString("\n"),
             )
         }
         val format = Json {
             prettyPrint = true
-            @OptIn(ExperimentalSerializationApi::class)
             prettyPrintIndent = "  "
         }
-        
-        assertEqualsIgnoreLineSeparator(
-            expectedContent = expectedJsonPluginDataPath?.readText() ?: error("The test should call expectPluginData()"),
+
+        @OptIn(SystemDependentGoldenFormatter::class)
+        assertContentEqualsGoldenFile(
+            goldenFile = expectedJsonPluginDataPath ?: error("The test should call expectPluginData()"),
             actualContent = format.encodeToString(result.declarations.withoutOrigin()),
-            originalFile = expectedJsonPluginDataPath,
+            // TODO use gitattributes to enforce LF instead and make an exact comparison
+            goldenFormatter = SystemLineSeparatorGoldenFormatter,
         )
     }
 }
 
 @OptIn(NonIdealDiagnostic::class)
-private fun BuildProblemSource.offsetRangesInFile(path: Path): List<IntRange> = when (this) {
-    is FileWithRangesBuildProblemSource -> listOfNotNull(offsetRange.takeIf { file == path })
-    is MultipleLocationsBuildProblemSource -> sources.filter { it.file == path }.flatMap { it.offsetRangesInFile(path) }
+private fun BuildProblemSource.rangesInFile(path: Path): List<SourceRange> = when (this) {
+    is FileWithRangeBuildProblemSource -> listOfNotNull(range.takeIf { file == path })
+    is MultipleLocationsBuildProblemSource -> sources.filter { it.file == path }.flatMap { it.rangesInFile(path) }
     is FileBuildProblemSource -> error("Don't use file-global errors in kotlin schema diagnostic")
     GlobalBuildProblemSource -> error("Don't use global errors in kotlin schema diagnostic")
 }

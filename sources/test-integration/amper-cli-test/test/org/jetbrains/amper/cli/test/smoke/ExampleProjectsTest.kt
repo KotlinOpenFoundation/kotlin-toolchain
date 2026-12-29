@@ -5,19 +5,16 @@
 package org.jetbrains.amper.cli.test.smoke
 
 import org.jetbrains.amper.cli.test.CliTestBase
-import org.jetbrains.amper.cli.test.utils.assertWarnings
 import org.jetbrains.amper.cli.test.utils.getTaskOutputPath
 import org.jetbrains.amper.cli.test.utils.readTelemetrySpans
 import org.jetbrains.amper.cli.test.utils.runSlowTest
 import org.jetbrains.amper.cli.test.utils.withTelemetrySpans
-import org.jetbrains.amper.system.info.OsFamily
 import org.jetbrains.amper.test.Dirs
 import org.jetbrains.amper.test.LocalAmperPublication
 import org.jetbrains.amper.test.MacOnly
 import org.jetbrains.amper.test.assertEqualsWithDiff
 import org.jetbrains.amper.test.spans.assertJavaCompilationSpan
 import org.jetbrains.amper.test.spans.assertSingleKotlinJvmCompilationSpan
-import org.jetbrains.amper.test.spans.assertSingleKotlinCompilation
 import org.jetbrains.amper.test.spans.kotlinJvmCompilationSpans
 import org.jetbrains.amper.test.spans.kotlinNativeCompilationSpans
 import org.jetbrains.amper.test.spans.withAmperModule
@@ -45,23 +42,28 @@ class ExampleProjectsTest : CliTestBase() {
     companion object {
 
         private val knownWarnings = listOf(
-            // TODO fix Android Gradle builds to avoid this warning - we should use Gradle 9 anyway
-            // https://youtrack.jetbrains.com/issue/AMPER-4751/Gradle-warning-in-Android-based-example-projects
-            // https://youtrack.jetbrains.com/issue/AMPER-4752/Upgrade-to-Gradle-9-in-Android-delegated-builds
-            "Starting with Gradle 9.0, this property will be ignored by Gradle",
-            // From iOS builds - shouldn't really be a warning at all
-            "The Info.plist already exists, no need to generate the default one.",
-            // Probably shouldn't warn in debug mode - is this an Amper bug or a config issue?
-            // https://youtrack.jetbrains.com/issue/AMPER-4753/iOS-warning-in-compose-multiplatform-example-project
+            // This one is expected as we build the project for iosArm64 target which is not installable on a device without signing.
+            // https://youtrack.jetbrains.com/issue/KTC-4753/iOS-warning-in-compose-multiplatform-example-project
             "`DEVELOPMENT_TEAM` build setting is not detected in the Xcode project. Adding `CODE_SIGNING_ALLOWED=NO` to disable signing. You can still sign the app manually later.",
-            // Maybe this can be fixed with iOS project configuration
-            // https://youtrack.jetbrains.com/issue/AMPER-4757/iOS-warning-in-compose-multiplatform-example-project-All-interface-orientations-must-be-supported
-            "All interface orientations must be supported unless the app requires full screen",
-
-            // this is the reason why we don't see it in Gradle:
-            // https://youtrack.jetbrains.com/projects/KT/issues/KT-76197/Write-Kotlin-compiler-warnings-and-errors-to-Problems-API
+            // This warning is legitimate for the Kotlin version of spring-petclinic, and is also reported in Gradle.
             "static fun deserialize(bytes: ByteArray?): Any?' is deprecated. Deprecated in Java.",
+            // This one is expected due to a bug in Skia fork build for iOS simulator maintained by Skiko.
+            // The given object file lacks minimal iOS version argument and is marked with the Xcode version used for building it.
+            // The file itself contains only data and doesn't contain any symbols that actually link with the iOS platform.
+            // The issue is reported to the Skiko team.
+            // https://youtrack.jetbrains.com/issue/KTC-6096
+            "(libicu.icudtl_dat.o)) was built for newer 'iOS-simulator' version (18.5) than being linked (18.0)",
         )
+
+        // Gradle deprecations come from AGP and KGP inside the Gradle build we generate, so they are hidden from users
+        // (see KTC-6084).
+        private val knownGradleDeprecations = setOf(
+            // From AGP and KGP, fixed in AGP 9.5.0-rc02+ and KGP 2.3.20+
+            "The Configuration.setVisible(boolean) method has been deprecated. This is scheduled to be removed in Gradle 11.",
+        )
+
+        // Must match the prefix used for Gradle deprecations in gradleProgressEvent.kt
+        private const val GRADLE_DEPRECATION_LOG_PREFIX = "Gradle deprecation: "
 
         // Linking and xcodebuild produce some warnings on stderr (said warnings are ignored specifically)
         private val knownProjectsWithNonEmptyStderr = setOf("compose-desktop")
@@ -84,6 +86,14 @@ class ExampleProjectsTest : CliTestBase() {
         val warnings = buildResult.stdoutClean.lines().filter { "WARN" in it }
         val unexpectedWarnings = warnings.filterNot { knownWarnings.any { warning -> it.contains(warning) } }
         assertEqualsWithDiff(unexpectedWarnings, emptyList(), "Unexpected warnings in $projectName")
+
+        val unexpectedDeprecations = buildResult.debugLogs
+            .map { it.message.trim() }
+            .filter { it.startsWith(GRADLE_DEPRECATION_LOG_PREFIX) }
+            .map { it.removePrefix(GRADLE_DEPRECATION_LOG_PREFIX) }
+            .filterNot { it in knownGradleDeprecations }
+            .distinct()
+        assertEqualsWithDiff(unexpectedDeprecations, emptyList(), "Unexpected Gradle deprecations in $projectName")
     }
 
     @Test
@@ -210,5 +220,15 @@ class ExampleProjectsTest : CliTestBase() {
             assertContains(stdout, "tests successful")
             assertContains(stdout, "0 tests failed")
         }
+    }
+
+    @Test
+    fun `room-multiplatform`() = runSlowTest {
+        val projectRoot = exampleProject("room-multiplatform")
+        runCli(
+            projectDir = projectRoot,
+            "build",
+            configureAndroidHome = true,
+        )
     }
 }

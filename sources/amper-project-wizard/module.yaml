@@ -7,10 +7,15 @@ apply:
 
 dependencies:
   - //sources/amper-project-templates
+  - //sources/libraries/agent-detection
   - //sources/libraries/system-info
   - $libs.kotlinx.coroutines.core
   - $libs.org.eclipse.jgit
-  - $libs.kotlinx.serialization.json
+  - $kotlin.serialization.json
 
 test-dependencies:
   - $libs.junit.jupiter.params
+
+settings:
+  kotlin:
+    serialization: enabled

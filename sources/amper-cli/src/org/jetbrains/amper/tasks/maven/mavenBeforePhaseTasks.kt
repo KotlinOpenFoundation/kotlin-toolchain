@@ -13,8 +13,9 @@ import org.jetbrains.amper.dependency.resolution.distinctBfsSequence
 import org.jetbrains.amper.dependency.resolution.group
 import org.jetbrains.amper.dependency.resolution.module
 import org.jetbrains.amper.dependency.resolution.version
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.dr.resolver.AmperResolutionSettings
@@ -22,7 +23,6 @@ import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
 import org.jetbrains.amper.tasks.artifacts.JvmResourcesDirArtifact
 import org.jetbrains.amper.tasks.artifacts.KotlinJavaSourceDirArtifact
@@ -31,7 +31,6 @@ import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.doResolveExternalDependencies
 import org.jetbrains.amper.tasks.jvm.CompiledJvmArtifact
 import java.nio.file.Path
-import kotlin.io.path.Path
 import kotlin.io.path.absolute
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.copyToRecursively
@@ -45,8 +44,9 @@ import kotlin.io.path.isDirectory
  * so they can be created in a bunch.
  */
 class PhaseTaskParameters(
-    val taskName: TaskName,
+    val taskName: BeforeMavenPhaseTask.Name,
     val module: AmperModule,
+    val moduleDependencies: ModuleDependencies,
     val isTest: Boolean,
     val incrementalCache: IncrementalCache,
     val cacheRoot: AmperUserCacheRoot,
@@ -62,7 +62,9 @@ class PhaseTaskParameters(
  */
 open class BeforeMavenPhaseTask(
     protected val parameters: PhaseTaskParameters,
-) : ArtifactTaskBase() {
+) : ArtifactTaskBase<EmptyTaskResult>() {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
 
     protected val targetFragment = parameters.module.leafFragments.singleOrNull {
         it.platform == Platform.JVM && it.isTest == parameters.isTest
@@ -71,16 +73,20 @@ open class BeforeMavenPhaseTask(
     override val taskName get() = parameters.taskName
 
     context(_: ProblemReporter)
-    open suspend fun PhaseTaskParameters.configureSharedMavenProject(dependenciesResult: List<TaskResult>) =
+    open suspend fun PhaseTaskParameters.configureSharedMavenProject() =
         Unit
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
-        parameters.configureSharedMavenProject(dependenciesResult)
+    override suspend fun run(): EmptyTaskResult {
+        parameters.configureSharedMavenProject()
         return EmptyTaskResult
     }
+
+    class Name(module: AmperModule, phase: KnownMavenPhase) : ModuleTaskName<EmptyTaskResult>(
+        module = module,
+        internalName = "maven:${phase.name}:before",
+        operationMoniker = "configuring Maven project before `${phase.name}` phase",
+    )
 }
 
 /**
@@ -99,7 +105,7 @@ class GeneratedSourcesMavenPhaseTask(parameters: PhaseTaskParameters) : BeforeMa
     )
 
     context(_: ProblemReporter)
-    override suspend fun PhaseTaskParameters.configureSharedMavenProject(dependenciesResult: List<TaskResult>) =
+    override suspend fun PhaseTaskParameters.configureSharedMavenProject() =
         if (!isTest) sharedMavenProject.addCompileSourceRoots(additionalSourceDirs.map { it.path })
         else sharedMavenProject.addTestCompileSourceRoots(additionalSourceDirs.map { it.path })
 }
@@ -118,7 +124,7 @@ class AdditionalResourcesAwareMavenPhaseTask(parameters: PhaseTaskParameters) : 
     )
 
     context(_: ProblemReporter)
-    override suspend fun PhaseTaskParameters.configureSharedMavenProject(dependenciesResult: List<TaskResult>) =
+    override suspend fun PhaseTaskParameters.configureSharedMavenProject() =
         if (!isTest) sharedMavenProject.addResources(additionalResourceDirs.map { it.path })
         else sharedMavenProject.addTestResources(additionalResourceDirs.map { it.path })
 }
@@ -137,9 +143,7 @@ class ClassesAwareMavenPhaseTask(parameters: PhaseTaskParameters) : BeforeMavenP
     )
 
     context(_: ProblemReporter)
-    override suspend fun PhaseTaskParameters.configureSharedMavenProject(
-        dependenciesResult: List<TaskResult>,
-    ) {
+    override suspend fun PhaseTaskParameters.configureSharedMavenProject() {
         val allClasses = compiledJvmClassesDirs.map { it.kotlinCompilerOutputRoot } + 
                     compiledJvmClassesDirs.map { it.javaCompilerOutputRoot }
         val build = sharedMavenProject.build
@@ -205,7 +209,7 @@ class InitialMavenPhaseTask(parameters: PhaseTaskParameters) : BeforeMavenPhaseT
             .distinctBfsSequence()
             .filterIsInstance<MavenDependencyNode>()
             // Filter out all dependencies without existing files.
-            .mapNotNull { it.dependency.files().firstOrNull { it.path?.exists() == true }?.path?.to(it) }
+            .mapNotNull { it.dependency.files().firstOrNull { it.resolvedPath?.exists() == true }?.resolvedPath?.to(it) }
             .map { [path, node] ->
                 DefaultMavenArtifact(
                     groupId = node.dependency.group,
@@ -223,10 +227,9 @@ class InitialMavenPhaseTask(parameters: PhaseTaskParameters) : BeforeMavenPhaseT
     private val moduleDependenciesClasses by Selectors.fromModuleWithDependencies(
         type = CompiledJvmArtifact::class,
         leafFragment = targetFragment,
-        userCacheRoot = AmperUserCacheRoot(Path(".").absolute()),
+        moduleDependencies = parameters.moduleDependencies,
         quantifier = Quantifier.AnyOrNone,
         includeSelf = false,
-        incrementalCache = parameters.incrementalCache,
     )
 
     private fun CompiledJvmArtifact.toArtifacts(scope: String) =
@@ -236,7 +239,7 @@ class InitialMavenPhaseTask(parameters: PhaseTaskParameters) : BeforeMavenPhaseT
         }
 
     context(_: ProblemReporter)
-    override suspend fun PhaseTaskParameters.configureSharedMavenProject(dependenciesResult: List<TaskResult>) {
+    override suspend fun PhaseTaskParameters.configureSharedMavenProject() {
         val classesArtifacts = moduleDependenciesClasses
             .flatMap { it.toArtifacts(if (it.isTest) MavenArtifact.SCOPE_TEST else MavenArtifact.SCOPE_RUNTIME) }
             .toSet()

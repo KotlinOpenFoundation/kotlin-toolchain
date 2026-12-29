@@ -267,7 +267,7 @@ You can now remove your Gradle wrapper and configuration files.
 
 [^1]: The tasks in the Kotlin toolchain are internal. What you want to run is commands instead. You can use
 `kotlin --help` to learn about built-in commands, or run `kotlin show commands` to show the custom commands from plugins.
-[^2]: After setting up the [publishing configuration](../user-guide/publishing.md).
+[^2]: After setting up the [publishing configuration](../user-guide/publishing/libraries.md).
 
 ## Migration reference
 
@@ -412,7 +412,7 @@ Some popular frameworks or technologies that require a Gradle plugin have a buil
 * [Compose Multiplatform](../user-guide/builtin-tech/compose-multiplatform.md)
 * [kotlinx.serialization](../user-guide/builtin-tech/kotlinx-serialization.md)
 * [kotlinx.rpc](../user-guide/builtin-tech/kotlinx-rpc.md)
-* [KSP](../user-guide/advanced/ksp.md)
+* [KSP](../user-guide/builtin-tech/ksp/index.md)
 * [Ktor](../user-guide/builtin-tech/ktor.md)
 * [Spring](../user-guide/builtin-tech/spring.md)
 * [Lombok](../user-guide/builtin-tech/lombok.md)

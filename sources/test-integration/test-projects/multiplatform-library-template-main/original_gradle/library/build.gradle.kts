@@ -38,14 +38,11 @@ kotlin {
     linuxArm64()
     mingwX64()
     macosArm64()
-    macosX64()
 
 
     sourceSets {
         commonMain.dependencies {
             //put your multiplatform dependencies here
-//            implementation(libs.kotlinx.coroutines.core)
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
 
         commonTest.dependencies {

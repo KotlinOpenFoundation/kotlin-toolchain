@@ -52,13 +52,16 @@ class PublishingSettings : SchemaNode() {
     val pom by nested<PomSettings>()
 
     @SchemaDoc(
-        "If set to true, artifacts published to Maven repositories are signed with a private PGP signing key," +
+        "If set to true, artifacts published to Maven repositories (except Maven Local) are signed with a private " +
+                "PGP signing key, " +
                 "and these signatures are published as extra artifacts." +
                 "\n\n" +
                 "The private PGP signing key must be specified via the `KOTLIN_TOOLCHAIN_SIGNING_KEY` environment variable in the " +
                 "ASCII-armored format.\n" +
                 "If the key is encrypted, its passphrase must be specified via the `KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE` " +
-                "environment variable."
+                "environment variable.\n" +
+                "If the key contains multiple signing subkeys, the one to sign with must be specified via the " +
+                "`KOTLIN_TOOLCHAIN_SIGNING_KEY_ID` environment variable."
     )
     val signArtifacts by value(default = false)
 

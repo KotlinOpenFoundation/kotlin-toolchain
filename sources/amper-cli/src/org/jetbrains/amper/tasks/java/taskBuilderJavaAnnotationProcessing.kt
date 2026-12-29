@@ -4,13 +4,12 @@
 
 package org.jetbrains.amper.tasks.java
 
+import org.jetbrains.amper.engine.Compilation
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.schema.UnscopedModuleDependency
 import org.jetbrains.amper.frontend.schema.enabled
-import org.jetbrains.amper.tasks.CommonTaskType
 import org.jetbrains.amper.tasks.ProjectTasksBuilder
-import org.jetbrains.amper.tasks.getTaskName
-import org.jetbrains.amper.tasks.jvm.JvmSpecificTaskType
+import org.jetbrains.amper.tasks.jvm.JvmRuntimeClasspathTask
 
 fun ProjectTasksBuilder.setupJavaAnnotationProcessingTasks() {
     allModules()
@@ -21,35 +20,36 @@ fun ProjectTasksBuilder.setupJavaAnnotationProcessingTasks() {
             if (fragments.none { it.settings.java.annotationProcessing.enabled }) {
                 return@withEach
             }
-            val processorDRTaskName = JvmSpecificTaskType.JavaAnnotationProcessorDependencies.getTaskName(module, platform, isTest)
-            tasks.registerTask(
-                task = ResolveJavaAnnotationProcessorDependenciesTask(
+            val processorDRTaskName = ResolveJavaAnnotationProcessorDependenciesTask.Name(Compilation(module, platform, isTest))
+            tasks.registerTask {
+                ResolveJavaAnnotationProcessorDependenciesTask(
                     taskName = processorDRTaskName,
                     module = module,
                     fragments = fragments,
                     userCacheRoot = context.userCacheRoot,
                     incrementalCache = context.incrementalCache,
                 )
-            )
+            }
 
             val processorModuleDepsPaths = fragments.flatMap { it.settings.java.annotationProcessing.processors }
                 .filterIsInstance<UnscopedModuleDependency>()
                 .map { it.path }
             val processorModuleDeps = model.modules.filter { it.source.moduleDir in processorModuleDepsPaths }
 
-            val processorClasspathTaskName = JvmSpecificTaskType.JavaAnnotationProcessorClasspath.getTaskName(module, platform, isTest)
-            tasks.registerTask(
-                task = JavaAnnotationProcessorClasspathTask(processorClasspathTaskName),
-                dependsOn = buildList {
-                    add(processorDRTaskName)
-                    addAll(processorModuleDeps.map { processorModuleDep ->
-                        CommonTaskType.RuntimeClasspath.getTaskName(
-                            module = processorModuleDep,
-                            platform = Platform.JVM,
-                            isTest = false,
-                        )
-                    })
-                }
-            )
+            tasks.registerTask {
+                JavaAnnotationProcessorClasspathTask(
+                    taskName = JavaAnnotationProcessorClasspathTask.Name(Compilation(module, platform, isTest)),
+                    externalDependencies = dependOn(processorDRTaskName),
+                    runtimeClasspathDependencies = processorModuleDeps.map { processorModuleDep ->
+                        dependOn(JvmRuntimeClasspathTask.Name(
+                            Compilation(
+                                module = processorModuleDep,
+                                platform = Platform.JVM,
+                                isTest = false,
+                            )
+                        ))
+                    },
+                )
+            }
         }
 }

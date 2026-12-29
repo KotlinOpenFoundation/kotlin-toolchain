@@ -10,29 +10,30 @@ import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
 import org.jetbrains.amper.cli.logging.infoNoConsole
 import org.jetbrains.amper.cli.terminal.printCompilationSuccess
-import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.KotlinCompilationType
-import org.jetbrains.amper.compilation.downloadCompilerPlugins
-import org.jetbrains.amper.compilation.downloadNativeCompiler
 import org.jetbrains.amper.compilation.kotlinNativeCompilerArgs
 import org.jetbrains.amper.compilation.serializableKotlinSettings
 import org.jetbrains.amper.compilation.singleLeafFragment
 import org.jetbrains.amper.compilation.validSourceFileExtensions
-import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.engine.BuildTask
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.LeafFragment
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.TaskId
-import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies.Companion.toRepository
+import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.frontend.friends
 import org.jetbrains.amper.frontend.isDescendantOf
 import org.jetbrains.amper.incrementalcache.IncrementalCache
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.stdlib.io.path.clean
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
 import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.SourceRoot
 import org.jetbrains.amper.tasks.TaskOutputRoot
@@ -52,24 +53,28 @@ import kotlin.io.path.walk
 
 internal class NativeCompileKlibTask(
     override val module: AmperModule,
+    private val moduleDependencies: ModuleDependencies,
     override val platform: Platform,
-    private val userCacheRoot: AmperUserCacheRoot,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val tempRoot: AmperProjectTempRoot,
     override val isTest: Boolean,
     override val buildType: BuildType,
-    private val kotlinArtifactsDownloader: KotlinArtifactsDownloader =
-        KotlinArtifactsDownloader(userCacheRoot, incrementalCache),
-    private val jdkProvider: JdkProvider,
     private val processRunner: ProcessRunner,
     private val terminal: Terminal,
-): ArtifactTaskBase(), BuildTask {
+    private val compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
+    private val nativeCompilerDependency: TaskDependency<ProvideKotlinNativeCompilerTask.Result>,
+    private val externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+    private val compileDependencies: List<TaskDependency<Result>>,
+): ArtifactTaskBase<NativeCompileKlibTask.Result>(), BuildTask<NativeCompileKlibTask.Result> {
     init {
         require(platform.isLeaf)
         require(platform.isDescendantOf(Platform.NATIVE))
     }
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     private val additionalKotlinJavaSourceDirs by Selectors.fromMatchingFragments(
         type = KotlinJavaSourceDirArtifact::class,
@@ -82,15 +87,14 @@ internal class NativeCompileKlibTask(
     private val cinteropKlibs by Selectors.fromModuleWithDependencies(
         type = CinteropKlibsArtifact::class,
         module = module,
+        moduleDependencies = moduleDependencies,
         isTest = isTest,
         platform = platform,
-        userCacheRoot = userCacheRoot,
-        incrementalCache = incrementalCache,
         quantifier = Quantifier.AnyOrNone,
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): Result {
         val leafFragment = module.leafFragments.single { it.platform == platform && it.isTest == isTest }
         val fragments = module.fragments.filter {
             it.platforms.contains(platform) && it.isTest == isTest
@@ -99,20 +103,18 @@ internal class NativeCompileKlibTask(
             error("Zero fragments in module ${module.userReadableName} for platform $platform isTest=$isTest")
         }
 
-        val externalDependencies = dependenciesResult
-            .filterIsInstance<ResolveExternalDependenciesTask.Result>()
-            .flatMap { it.compileClasspath } // compiler dependencies including transitive
+        val externalClasspath = externalDependencies.result.compileClasspath // compiler dependencies including transitive
             .distinct()
             .filterKLibs()
             .toList()
 
         logger.debug("" +
                 "native compile ${module.userReadableName} -- collected external dependencies" +
-                if (externalDependencies.isNotEmpty()) "\n" else "" +
-                externalDependencies.sorted().joinToString("\n").prependIndent("  ")
+                if (externalClasspath.isNotEmpty()) "\n" else "" +
+                externalClasspath.sorted().joinToString("\n").prependIndent("  ")
         )
 
-        val compileResults = dependenciesResult.filterIsInstance<Result>()
+        val compileResults = compileDependencies.map { it.result }
 
         val friendCompileResults = leafFragment.friends.map { friendFragment ->
             compileResults.findResultForFragment(friendFragment)
@@ -128,8 +130,11 @@ internal class NativeCompileKlibTask(
 
         logger.debug("native compile klib '${module.userReadableName}' -- ${fragments.joinToString(" ") { it.name }}")
 
-        val libraryPaths = compiledModuleDependencies + externalDependencies +
-                cinteropKlibs.flatMap { it.allKlibs() }
+        val libraryPaths = buildList {
+            addAll(compiledModuleDependencies)
+            addAll(externalClasspath)
+            cinteropKlibs.flatMapTo(this) { it.allKlibs() }
+        }
 
         val additionalSources = additionalKotlinJavaSourceDirs.map { artifact ->
             SourceRoot(
@@ -139,14 +144,20 @@ internal class NativeCompileKlibTask(
         }
 
         val sources = fragments.flatMap { it.sourceRoots } + additionalSources.map { it.path }
+        val compilerPlugins = compilerPluginsDependency.result.plugins
 
         val artifact = incrementalCache.execute(
             key = taskName.id.value,
             inputValues = mapOf(
                 "kotlin.settings" to Json.encodeToString(kotlinUserSettings),
                 "task.output.root" to taskOutputRoot.path.pathString,
+                "plugins.config" to Json.encodeToString(compilerPlugins.map { it.config }),
             ),
-            inputFiles = sources + libraryPaths,
+            inputFiles = buildList {
+                addAll(sources)
+                addAll(libraryPaths)
+                for ((classpath) in compilerPlugins) addAll(classpath)
+            },
         ) {
             taskOutputRoot.path.clean()
 
@@ -162,11 +173,7 @@ internal class NativeCompileKlibTask(
 
             val artifact = taskOutputRoot.path.resolve(KotlinCompilationType.LIBRARY.outputFilename(module, platform, isTest))
 
-            val nativeCompiler = downloadNativeCompiler(kotlinUserSettings.compilerVersion, userCacheRoot, jdkProvider)
-            val compilerPlugins = kotlinArtifactsDownloader.downloadCompilerPlugins(
-                plugins = kotlinUserSettings.compilerPlugins,
-                repositories = module.mavenResolveRepositories.map { it.toRepository() },
-            )
+            val nativeCompiler = nativeCompilerDependency.result.compiler
             val args = kotlinNativeCompilerArgs(
                 buildType = buildType,
                 kotlinUserSettings = kotlinUserSettings,
@@ -215,4 +222,10 @@ internal class NativeCompileKlibTask(
     ) : TaskResult
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "compile",
+        operationMoniker = "compiling",
+    )
 }

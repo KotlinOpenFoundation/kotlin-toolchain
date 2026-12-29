@@ -4,27 +4,28 @@
 
 package org.jetbrains.amper.tasks.ios
 
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
+import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.frontend.isDescendantOf
 import org.jetbrains.amper.frontend.schema.ProductType
-import org.jetbrains.amper.tasks.CommonTaskType
-import org.jetbrains.amper.tasks.LinkTaskType
-import org.jetbrains.amper.tasks.ModuleTaskTypes
 import org.jetbrains.amper.tasks.ProjectTasksBuilder
 import org.jetbrains.amper.tasks.ProjectTasksBuilder.Companion.getTaskOutputPath
-import org.jetbrains.amper.tasks.TaskNameFactory
-import org.jetbrains.amper.tasks.getTaskName
+import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
+import org.jetbrains.amper.tasks.native.NativeLinkTask
+import org.jetbrains.amper.util.BuildType
 
 /**
  * Set up apple-related tasks.
  */
-fun ProjectTasksBuilder.setupIosTasks() {
+fun ProjectTasksBuilder.setupIosTasks(moduleDependenciesMap: Map<AmperModule, ModuleDependencies>) {
     if (model.modules.any { module -> module.leafPlatforms.any { it.isDescendantOf(Platform.APPLE) } }) {
-        tasks.registerTask(
+        tasks.registerTask {
             XcodeEnvironmentTask(
                 processRunner = context.processRunner,
             )
-        )
+        }
     }
 
     allModules()
@@ -36,67 +37,62 @@ fun ProjectTasksBuilder.setupIosTasks() {
         }
         .withEach {
             // TODO: compose resources for iOS tests?
-            tasks.registerTask(
-                task = IosKotlinTestTask(
-                    taskName = CommonTaskType.Test.getTaskName(module, platform, isTest = false, buildType),
+            val taskName = IosKotlinTestTask.Name(Compilation(module, platform, isTest = false, buildType))
+            tasks.registerTask {
+                IosKotlinTestTask(
+                    taskName = taskName,
                     module = module,
                     runSettings = runSettings,
                     platform = platform,
                     buildType = buildType,
                     processRunner = context.processRunner,
-                ),
-                dependsOn = [
-                    LinkTaskType.getTaskName(module, platform, isTest = true, buildType),
-                    XcodeEnvironmentTask.TASK_NAME,
-                ]
-            )
+                    linkedTestBinaryDependency = dependOn(NativeLinkTask.Name.Link(Compilation(module, platform, isTest = true, buildType))),
+                    xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                )
+            }
         }
 
     allModules()
         .filterModuleType { it == ProductType.IOS_APP }
         .withEach {
-            val manageXcodeProjectTaskName = ModuleTaskTypes.ManageXCodeProject.getTaskName(module)
-            tasks.registerTask(
-                task = ManageXCodeProjectTask(
+            val manageXcodeProjectTaskName = ManageXCodeProjectTask.Name(module)
+            tasks.registerTask {
+                val _ = dependOn(XcodeEnvironmentTask.Name)
+                ManageXCodeProjectTask(
                     taskName = manageXcodeProjectTaskName,
                     module = module,
                     terminal = context.terminal,
-                ),
-                dependsOn = [
-                    XcodeEnvironmentTask.TASK_NAME,
-                ]
-            )
-            tasks.registerTask(
-                task = PrepareIOSPlatformTask(
-                    taskName = ModuleTaskTypes.PrepareIosPlatform.getTaskName(module),
+                )
+            }
+            tasks.registerTask {
+                val _ = dependOn(manageXcodeProjectTaskName)
+                PrepareIOSPlatformTask(
+                    taskName = PrepareIOSPlatformTask.Name(module),
                     terminal = context.terminal,
                     module = module,
-                ),
-                dependsOn = [
-                    manageXcodeProjectTaskName,
-                    XcodeEnvironmentTask.TASK_NAME,
-                ],
-            )
+                    xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                )
+            }
         }
 
     allModules()
         .alsoPlatforms(Platform.IOS)
         .filterModuleType { it == ProductType.IOS_APP }
         .withEach {
-            val taskName = IosTaskType.PrepareComposeResources.getTaskName(module, platform)
-            tasks.registerTask(
-                task = IosComposeResourcesTask(
+            val taskName = IosComposeResourcesTask.Name(Compilation(module, platform))
+            tasks.registerTask {
+                IosComposeResourcesTask(
                     taskName = taskName,
                     leafFragment = module.leafFragments.single {
                         it.platform == platform && !it.isTest
                     },
+                    moduleDependencies = moduleDependenciesMap[module]!!,
                     incrementalCache = context.incrementalCache,
                     taskOutputRoot = context.getTaskOutputPath(taskName),
                     userCacheRoot = context.userCacheRoot,
-                ),
-                // to get the archives with KMP resources of the external dependencies
-                dependsOn = [CommonTaskType.Dependencies.getTaskName(module, platform, isTest = false)],
-            )
+                    externalDependencies = dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest = false))),
+                )
+            }
         }
 
     allModules()
@@ -104,21 +100,20 @@ fun ProjectTasksBuilder.setupIosTasks() {
         .alsoBuildTypes()
         .filterModuleType { it == ProductType.IOS_APP }
         .withEach {
-            val preBuildTaskName = IosTaskType.PreBuildIosApp.getTaskName(module, platform, false, buildType)
-            tasks.registerTask(
-                task = IosPreBuildTask(
+            val preBuildTaskName = IosPreBuildTask.Name(Compilation(module, platform, false, buildType))
+            tasks.registerTask {
+                IosPreBuildTask(
                     module = module,
                     taskName = preBuildTaskName,
-                ),
-                dependsOn = listOf(
-                    IosTaskType.PrepareComposeResources.getTaskName(module, platform),
-                    IosTaskType.Framework.getTaskName(module, platform, isTest = false, buildType),
-                ),
-            )
+                    composeResourcesDependency = dependOn(IosComposeResourcesTask.Name(Compilation(module, platform))),
+                    frameworkDependency = dependOn(NativeLinkTask.Name.Framework(Compilation(module, platform, isTest = false, buildType))),
+                )
+            }
 
-            val buildTaskName = IosTaskType.BuildIosApp.getTaskName(module, platform, isTest = false, buildType)
-            tasks.registerTask(
-                task = IosBuildTask(
+            val buildTaskName = IosBuildTask.Name(Compilation(module, platform, isTest = false, buildType))
+            tasks.registerTask {
+                val _ = dependOn(PrepareIOSPlatformTask.Name(module))
+                IosBuildTask(
                     platform = platform,
                     module = module,
                     buildType = buildType,
@@ -128,60 +123,100 @@ fun ProjectTasksBuilder.setupIosTasks() {
                     processRunner = context.processRunner,
                     terminal = context.terminal,
                     buildSettingsResolution = xcodeBuildSettingsResolution,
-                ),
-                dependsOn = [
-                    preBuildTaskName,
-                    // This goes here instead of pre-build because if the build is run from xcode, then managing the
-                    // project won't help much anyway.
-                    ModuleTaskTypes.ManageXCodeProject.getTaskName(module),
-                    ModuleTaskTypes.PrepareIosPlatform.getTaskName(module),
-                    XcodeEnvironmentTask.TASK_NAME,
-                ],
-            )
+                    preBuildDependency = dependOn(preBuildTaskName),
+                    buildSettingsDependency = xcodeBuildSettingsResolution.taskDependency(module)?.let { dependOn(it) },
+                    xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                )
+            }
 
-            val prepareDeviceForRunTaskName = IosTaskType.PrepareDeviceForRun
-                .getTaskName(module, platform, isTest = false, buildType)
-            tasks.registerTask(
-                task = IosPrepareDeviceForRunTask(
+            if (platform == Platform.IOS_ARM64) {
+                val archiveTaskName = IosArchiveTask.Name(Compilation(module, platform, isTest = false, buildType))
+                tasks.registerTask {
+                    val _ = dependOn(PrepareIOSPlatformTask.Name(module))
+                    IosArchiveTask(
+                        module = module,
+                        platform = platform,
+                        buildType = buildType,
+                        taskName = archiveTaskName,
+                        taskOutputPath = context.getTaskOutputPath(archiveTaskName),
+                        userCacheRoot = context.userCacheRoot,
+                        processRunner = context.processRunner,
+                        terminal = context.terminal,
+                        buildSettingsResolution = xcodeBuildSettingsResolution,
+                        settings = packageSettings.ipa,
+                        preBuildDependency = dependOn(preBuildTaskName),
+                        buildSettingsDependency = xcodeBuildSettingsResolution.taskDependency(module)?.let { dependOn(it) },
+                        xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                    )
+                }
+
+                val packageIpaTaskName = IosPackageIpaTask.Name(Compilation(module, platform, isTest = false, buildType))
+                tasks.registerTask {
+                    IosPackageIpaTask(
+                        module = module,
+                        platform = platform,
+                        buildType = buildType,
+                        taskName = packageIpaTaskName,
+                        taskOutputPath = context.getTaskOutputPath(packageIpaTaskName),
+                        buildOutputRoot = context.buildOutputRoot,
+                        userCacheRoot = context.userCacheRoot,
+                        processRunner = context.processRunner,
+                        terminal = context.terminal,
+                        buildSettingsResolution = xcodeBuildSettingsResolution,
+                        settings = packageSettings.ipa,
+                        archiveDependency = dependOn(archiveTaskName),
+                        buildSettingsDependency = xcodeBuildSettingsResolution.taskDependency(module)?.let { dependOn(it) },
+                        xcodeEnvironmentDependency = run {
+                            val _ = dependOn(PrepareIOSPlatformTask.Name(module))
+                            dependOn(XcodeEnvironmentTask.Name)
+                        },
+                    )
+                }
+                val publication = publishSettings.ios
+                if (buildType == BuildType.Release && publication?.module == module) {
+                    val publishTaskName = IosPublishToTestflightTask.Name(Compilation(module, platform, isTest = false, buildType))
+                    tasks.registerTask {
+                        IosPublishToTestflightTask(
+                            taskName = publishTaskName,
+                            settings = publication,
+                            taskOutputPath = context.getTaskOutputPath(publishTaskName),
+                            userCacheRoot = context.userCacheRoot,
+                            processRunner = context.processRunner,
+                            terminal = context.terminal,
+                            archiveDependency = dependOn(archiveTaskName),
+                            xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                        )
+                    }
+                }
+            }
+
+            val prepareDeviceForRunTaskName = IosPrepareDeviceForRunTask.Name(Compilation(module, platform, isTest = false, buildType))
+            tasks.registerTask {
+                IosPrepareDeviceForRunTask(
                     taskName = prepareDeviceForRunTaskName,
                     platform = platform,
                     processRunner = context.processRunner,
                     buildType = buildType,
                     buildSettingsResolution = xcodeBuildSettingsResolution,
                     runSettings = runSettings,
-                ),
-                dependsOn = listOfNotNull(
-                    buildTaskName,
-                    xcodeBuildSettingsResolution.taskDependency(module),
-                    ModuleTaskTypes.PrepareIosPlatform.getTaskName(module),
-                    XcodeEnvironmentTask.TASK_NAME,
+                    builtAppDependency = dependOn(buildTaskName),
+                    buildSettingsDependency = xcodeBuildSettingsResolution.taskDependency(module)?.let { dependOn(it) },
+                    platformDependency = dependOn(PrepareIOSPlatformTask.Name(module)),
+                    xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
                 )
-            )
-            tasks.registerTask(
-                task = IosRunTask(
-                    taskName = IosTaskType.RunIosApp.getTaskName(module, platform, isTest = false, buildType),
+            }
+            tasks.registerTask {
+                IosRunTask(
+                    taskName = IosRunTask.Name(Compilation(module, platform, isTest = false, buildType)),
                     platform = platform,
                     buildType = buildType,
                     module = module,
                     processRunner = context.processRunner,
                     terminal = context.terminal,
-                ),
-                dependsOn = [
-                    prepareDeviceForRunTaskName,
-                    XcodeEnvironmentTask.TASK_NAME,
-                ]
-            )
+                    runSettings = runSettings,
+                    preparedRunDependency = dependOn(prepareDeviceForRunTaskName),
+                    xcodeEnvironmentDependency = dependOn(XcodeEnvironmentTask.Name),
+                )
+            }
         }
-}
-
-internal enum class IosTaskType(
-    override val internalName: String,
-    override val operationMoniker: String,
-) : TaskNameFactory.LeafPlatform {
-    Framework("framework", "linking iOS framework"),
-    BuildIosApp("buildIosApp", "building iOS app"),
-    RunIosApp("runIosApp", "running iOS app"),
-    PrepareDeviceForRun("prepareIosDevice", "preparing to run iOS app"),
-    PrepareComposeResources("prepareComposeResourcesForIos", "copying iOS compose resources"),
-    PreBuildIosApp("preBuildIosApp", "preparing for xcodebuild")
 }

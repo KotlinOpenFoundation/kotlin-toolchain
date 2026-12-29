@@ -5,7 +5,6 @@
 package org.jetbrains.amper.dependency.resolution
 
 import org.intellij.lang.annotations.Language
-import org.jetbrains.amper.dependency.resolution.MavenRepository.Companion.MavenCentral
 import org.jetbrains.amper.dependency.resolution.diagnostics.BomDeclaredAsRegularDependency
 import org.jetbrains.amper.dependency.resolution.diagnostics.DependencyResolutionDiagnostics
 import org.jetbrains.amper.dependency.resolution.diagnostics.PlatformsAreNotSupported
@@ -318,6 +317,75 @@ class BuildGraphTest : BaseDRTest() {
             ),
             root, true, verifyMessages = true
         )
+    }
+
+    /**
+     * This test checks that a platform-specific module of a KMP library declared directly
+     * raises the root module of the library to its own version.
+     *
+     * The platform-specific module refers to the root module in the `component` section of its Gradle metadata.
+     * Without the alignment, the root module would stay at the older version
+     * (being a separate `group:module` key, it isn't aligned with its platform-specific module by itself).
+     */
+    @Test
+    fun `platform module raises its root module`() = runDrTest {
+        context().let { context ->
+            val root = listOf(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3",
+            ).toRootNode(context)
+            doTest(
+                root,
+                expected = """
+                    root
+                    ├─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4 -> 1.7.3
+                    │    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+                    │         ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3 (c)
+                    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3 (*)
+                """.trimIndent(),
+                transitive = false
+            )
+        }
+    }
+
+    /**
+     * This test checks that a platform-specific module of a KMP library declared directly
+     * constrains the root module of the library with its resolved version
+     * after the platform-specific module version is raised by conflict resolution.
+     *
+     * The constraint of the original version of the platform-specific module should be removed from the graph
+     * together with the original version.
+     */
+    @Test
+    fun `raised platform module constrains its root module with resolved version`() = runDrTest {
+        context().let { context ->
+            val root = listOf(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3",
+            ).toRootNode(context)
+            doTest(
+                root,
+                expected = """
+                    root
+                    ├─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4 -> 1.7.3
+                    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3
+                         ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+                """.trimIndent(),
+                transitive = false
+            )
+
+            val rootModuleConstraintVersions = root
+                .distinctBfsSequence()
+                .filterIsInstance<MavenDependencyConstraintNode>()
+                .filter { it.module == "kotlinx-coroutines-core" }
+                .map { it.version.resolve() }
+                .toSet()
+
+            assertEquals(
+                setOf("1.7.3"), rootModuleConstraintVersions,
+                "The root module should be constrained with the resolved version of the platform-specific module only"
+            )
+        }
     }
 
     /**
@@ -1344,7 +1412,7 @@ class BuildGraphTest : BaseDRTest() {
         root.distinctBfsSequence()
             .filterIsInstance<MavenDependencyNode>()
             .flatMap { it.dependency.files() }
-            .mapNotNull { it.path }
+            .mapNotNull { it.resolvedPath }
             .forEach {
                 assertEquals("jar", it.extension, "Only jar files are expected, got ${it.name}")
             }
@@ -1492,14 +1560,6 @@ class BuildGraphTest : BaseDRTest() {
     fun `check gradle metadata dependency on maven bom published without packaging type`(testInfo: TestInfo) = runSlowDrTest {
         val root = doTestByFile(
             testInfo,
-            repositories = listOf(
-                MavenCentral,
-                MavenRepository("https://www.jetbrains.com/intellij-repository/releases"),
-                MavenRepository("https://cache-redirector.jetbrains.com/intellij-dependencies"),
-                MavenRepository("https://download.jetbrains.com/teamcity-repository"),
-                MavenRepository("https://packages.jetbrains.team/maven/p/dpgpv/maven"),
-                MavenRepository("https://packages.jetbrains.team/maven/p/grazi/grazie-platform-public"),
-            ),
             scope = ResolutionScope.RUNTIME,
             dependency = listOf(
                 "com.github.ben-manes.caffeine:caffeine:3.1.2",
@@ -1694,15 +1754,15 @@ class BuildGraphTest : BaseDRTest() {
     /**
      * This test checks that a library published with the version '*-SNAPSHOT' but without maven-metadata.xml is
      * downloaded as a usual library (fallback to release flow).
-     *
-     * SNAPSHOT libraries are published to https://www.jetbrains.com/intellij-repository/snapshots
      */
     @Test
     fun `com_jetbrains_intellij_platform core-impl 263_6259_32-EAP-SNAPSHOT`(testInfo: TestInfo) = runDrTest {
-        doTestByFile(
-            testInfo,
-            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_INTELLIJ_DEPS, REDIRECTOR_INTELLIJ_SNAPSHOTS)
-        )
+        withRepository(serveRepositoryCopy(INTELLIJ_SNAPSHOTS_LOCAL_COPY)) { intellijSnapshots ->
+            doTestByFile(
+                testInfo,
+                repositories = [REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_INTELLIJ_DEPS, intellijSnapshots],
+            )
+        }
     }
 
     /**
@@ -1958,7 +2018,10 @@ class BuildGraphTest : BaseDRTest() {
         doTest(
             testInfo,
             scope = ResolutionScope.RUNTIME,
-            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, MavenRepository("https://packages.jetbrains.team/maven/p/amper/amper")),
+            repositories = listOf(
+                REDIRECTOR_MAVEN_CENTRAL,
+                MavenRepository("https://cache-redirector.jetbrains.com/packages.jetbrains.team/maven/p/amper/amper")
+            ),
             expected = """
                 root
                 ╰─── org.jetbrains.amper:amper-dr-test-bom-usages:1.0
@@ -2855,7 +2918,7 @@ class BuildGraphTest : BaseDRTest() {
             verifyMessages = false,
         )
         val message = assertTheOnlyNonInfoMessage<PlatformsAreNotSupported>(root, Severity.ERROR)
-        assertEquals(setOf(ResolutionPlatform.WATCHOS_ARM64), message.unsupportedPlatforms)
+        assertEquals(setOf(ResolutionPlatform.WATCHOS_ARM64), message.requestedUnsupportedPlatforms)
         assertEquals(
             setOf(
                 ResolutionPlatform.JVM,
@@ -2918,7 +2981,7 @@ class BuildGraphTest : BaseDRTest() {
                 ResolutionPlatform.ANDROID_ARM64,
                 ResolutionPlatform.WATCHOS_ARM64,
             ),
-            message.unsupportedPlatforms
+            message.requestedUnsupportedPlatforms
         )
         assertEquals(
             setOf(
@@ -2956,7 +3019,7 @@ class BuildGraphTest : BaseDRTest() {
             verifyMessages = false,
         )
         val message = assertTheOnlyNonInfoMessage<PlatformsAreNotSupported>(root, Severity.ERROR)
-        assertEquals(setOf(ResolutionPlatform.IOS_ARM64), message.unsupportedPlatforms)
+        assertEquals(setOf(ResolutionPlatform.IOS_ARM64), message.requestedUnsupportedPlatforms)
         assertEquals(setOf(ResolutionPlatform.JVM, ResolutionPlatform.ANDROID), message.supportedPlatforms)
     }
 
@@ -3017,6 +3080,26 @@ class BuildGraphTest : BaseDRTest() {
         downloadAndAssertFiles(testInfo, root, verifyMessages = true)
     }
 
+    /**
+     * This test checks that the packaging type 'multi-release-jar' of dependency is successfully resolved to the downloaded JAR file
+     */
+    @Test
+    fun `one_util streamex 0_7_2`(testInfo: TestInfo) = runDrTest {
+        val root = doTest(
+            testInfo,
+            expected = """
+                root
+                ╰─── one.util:streamex:0.7.2
+            """.trimIndent()
+        )
+        assertFiles(
+            [
+                "streamex-0.7.2-sources.jar",
+                "streamex-0.7.2.jar"
+            ],
+            root, true
+        )
+    }
 
     /**
      * This test checks that a property with an empty value declared in pom.xml
@@ -3137,6 +3220,197 @@ class BuildGraphTest : BaseDRTest() {
             repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_DL_GOOGLE_ANDROID),
         )
         assertFiles(testInfo, root)
+    }
+
+    @Test
+    fun `io_kotest kotest-framework-engine 5_9_1`(testInfo: TestInfo) = runDrTest {
+        val root = doTestByFile(
+            testInfo,
+            platform = setOf(
+                ResolutionPlatform.MACOS_ARM64,
+                ResolutionPlatform.MACOS_X64,
+            ),
+        )
+        downloadAndAssertFiles(
+            testInfo,
+            root = root
+        )
+    }
+
+    /**
+     * A platform-specific module of a KMP library (referenced from the library via `available-at`)
+     * is the same library, it is transitive only if the library itself is.
+     */
+    @Test
+    fun `platform-specific module of a KMP library is as transitive as the library`(testInfo: TestInfo) = runDrTest {
+        val root = doTest(
+            testInfo,
+            dependency = "io.kotest:kotest-framework-engine:5.9.1",
+            platform = setOf(ResolutionPlatform.MACOS_ARM64),
+            verifyMessages = false,
+        )
+
+        val isTransitiveByModule = root.distinctBfsSequence()
+            .filterIsInstance<MavenDependencyNode>()
+            .groupBy({ it.module }, { it.isTransitive })
+            .mapValues { it.value.toSet() }
+
+        val expected = mapOf(
+            "kotest-framework-engine" to setOf(false),
+            "kotest-framework-engine-macosarm64" to setOf(false),
+            "kotest-assertions-shared" to setOf(true),
+            "kotest-assertions-shared-macosarm64" to setOf(true),
+            "kotlin-reflect" to setOf(true),
+        )
+        assertEquals(expected, isTransitiveByModule.filterKeys { it in expected.keys })
+    }
+
+    /**
+     * This test checks that in jvm+android resolution context:
+     * - a KMP library is resolved to its JVM module,
+     * - and this module is recognized as a part of the KMP library (not as a separate transitive dependency).
+     *
+     * In particular, `com.squareup.okio:okio:3.9.1` is resolved to `com.squareup.okio:okio-jvm:3.9.1`.
+     */
+    @Test
+    fun `platform-specific module of a KMP library in jvm+android resolution`(testInfo: TestInfo) = runDrTest {
+        val root = doTest(
+            testInfo,
+            dependency = "com.squareup.okio:okio:3.9.1",
+            platform = setOf(ResolutionPlatform.JVM, ResolutionPlatform.ANDROID),
+            verifyMessages = false,
+        )
+
+        val okioJvm = root.distinctBfsSequence()
+            .filterIsInstance<MavenDependencyNode>()
+            .single { it.module == "okio-jvm" }
+        assertEquals("com.squareup.okio:okio:3.9.1", okioJvm.getParentKmpLibraryCoordinates()?.toString())
+        assertTrue(!okioJvm.isTransitive, "$okioJvm is the platform-specific module of a direct dependency")
+    }
+
+    /**
+     * A JVM-only library declared by a KMP library for native platforms is not used there,
+     * the problem of the library is not a problem of the transitive dependency node.
+     */
+    @Test
+    fun `JVM-only transitive dependency of a KMP library has no messages`(testInfo: TestInfo) = runDrTest {
+        val root = doTest(
+            testInfo,
+            dependency = "io.kotest:kotest-framework-engine:5.9.1",
+            platform = setOf(ResolutionPlatform.MACOS_ARM64),
+            verifyMessages = false,
+        )
+
+        val kotlinReflectNodes = root.distinctBfsSequence()
+            .filterIsInstance<MavenDependencyNode>()
+            .filter { it.module == "kotlin-reflect" }
+            .toList()
+        assertTrue(kotlinReflectNodes.isNotEmpty(), "kotlin-reflect is expected in the graph")
+        kotlinReflectNodes.forEach { node ->
+            assertEquals(
+                [PlatformsAreNotSupported.ID],
+                node.dependency.messages.map { it.id },
+                "The library itself is expected to be unsupported on macosArm64",
+            )
+            assertEquals([], node.messages.map { it.id }, "Transitive $node is expected to have no messages")
+        }
+    }
+
+    /**
+     * This test checks that a library published with `pom.xml` only
+     * keeps its JAR when resolved for non-JVM platforms (for a single platform and for a shared fragment):
+     * compilations skip the JAR, but other tasks might use it,
+     * e.g., `org.jetbrains.skiko:skiko-js-wasm-runtime` packs the Wasm runtime of Skiko into a JAR.
+     *
+     * In particular, `org.jetbrains.kotlin:kotlin-reflect:1.9.23` is reached from `io.kotest:kotest-framework-engine:5.9.1`.
+     */
+    @Test
+    fun `library published with pom xml only keeps its JAR for non-JVM platforms`(testInfo: TestInfo) = runDrTest {
+        listOf(
+            setOf(ResolutionPlatform.MACOS_ARM64),
+            setOf(ResolutionPlatform.MACOS_ARM64, ResolutionPlatform.MACOS_X64),
+        ).forEach { platforms ->
+            val root = doTest(
+                testInfo,
+                dependency = "io.kotest:kotest-framework-engine:5.9.1",
+                platform = platforms,
+                verifyMessages = false,
+            )
+            root.distinctBfsSequence()
+                .filterIsInstance<MavenDependencyNode>()
+                .filter { it.module == "kotlin-reflect" }
+                .forEach { node ->
+                    assertEquals(["jar"], node.dependency.files().map { it.extension }, "$node resolved for $platforms")
+                }
+        }
+    }
+
+    /**
+     * `org.jetbrains.compose.ui:ui-util:1.12.1` declares `org.jetbrains.compose.ui:ui-uikit` in its 'iosMain' source set,
+     * and its android variants declare no source sets at all, so 'iosMain' is visible for android+iosArm64 (as in KGP).
+     * `ui-uikit` doesn't support android, but it is not used by android compilation either,
+     * so the problem of the library is not a problem of the transitive dependency in the multiplatform resolution.
+     */
+    @Test
+    fun `KMP transitive dependency missing a platform has no messages in multiplatform resolution`(testInfo: TestInfo) =
+        runDrTest {
+            val root = doTest(
+                testInfo,
+                dependency = "org.jetbrains.compose.ui:ui-util:1.12.1",
+                platform = setOf(ResolutionPlatform.ANDROID, ResolutionPlatform.IOS_ARM64),
+                repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_DL_GOOGLE_ANDROID),
+                verifyMessages = false,
+            )
+
+            val uiKitNode = root.distinctBfsSequence()
+                .filterIsInstance<MavenDependencyNode>()
+                .single { it.module == "ui-uikit" }
+            assertEquals(
+                [PlatformsAreNotSupported.ID],
+                uiKitNode.dependency.messages.map { it.id },
+                "The library itself is expected to be unsupported on android",
+            )
+            assertEquals([], uiKitNode.messages.map { it.id }, "Transitive $uiKitNode is expected to have no messages")
+        }
+
+    /**
+     * This test checks that a transitive KMP library contributes neither files nor dependencies
+     * to the multiplatform resolution if it doesn't support one of the platforms (as in KGP).
+     *
+     * In particular, `org.jetbrains.compose.ui:ui-uikit:1.12.1` doesn't support android.
+     * It is reached from `org.jetbrains.compose.ui:ui-util:1.12.1` in android+iosArm64 resolution context.
+     */
+    @Test
+    fun `KMP library missing a platform contributes nothing to multiplatform resolution`(testInfo: TestInfo) =
+        runDrTest {
+            val uiKitNode = resolveUiUtil(testInfo, setOf(ResolutionPlatform.ANDROID, ResolutionPlatform.IOS_ARM64))
+
+            val files = uiKitNode.dependency.files(withSources = true)
+            assertTrue(files.isEmpty(), "$uiKitNode is expected to have no files: $files")
+            assertTrue(uiKitNode.children.isEmpty(), "$uiKitNode is expected to have no children")
+        }
+
+    /**
+     * This test checks that the same KMP library is used in the resolution for a platform it supports (iosArm64).
+     */
+    @Test
+    fun `KMP library is used for a platform it supports`(testInfo: TestInfo) = runDrTest {
+        val uiKitNode = resolveUiUtil(testInfo, setOf(ResolutionPlatform.IOS_ARM64))
+
+        assertTrue(uiKitNode.children.isNotEmpty(),"Dependencies of $uiKitNode are expected to be a part of the graph")
+    }
+
+    private suspend fun resolveUiUtil(testInfo: TestInfo, platforms: Set<ResolutionPlatform>): MavenDependencyNode {
+        val root = doTest(
+            testInfo,
+            dependency = "org.jetbrains.compose.ui:ui-util:1.12.1",
+            platform = platforms,
+            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_DL_GOOGLE_ANDROID),
+            verifyMessages = false,
+        )
+        return root.distinctBfsSequence()
+            .filterIsInstance<MavenDependencyNode>()
+            .single { it.module == "ui-uikit" }
     }
 
     private fun assertEquals(@Language("text") expected: String, root: DependencyNode) =

@@ -4,10 +4,16 @@
 
 package org.jetbrains.amper.projectwizard
 
+import kotlinx.coroutines.runBlocking
+import org.eclipse.jgit.api.Git
+import org.jetbrains.amper.agentdetection.Agent
 import org.jetbrains.amper.templates.TemplatePlaceholder
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -169,7 +175,7 @@ class KotlinMultiplatformProjectGeneratorTest {
             "1".repeat(500) to "org.example.project${"1".repeat(500)}",
         )
 
-        cases.forEach { projectName, expectedId ->
+        cases.forEach { [projectName, expectedId] ->
             val actualId = defaultProjectId(projectName)
             assertEquals(expectedId, actualId, "Unexpected default for '$projectName'")
             checkValidProjectId(actualId)
@@ -247,17 +253,17 @@ class KotlinMultiplatformProjectGeneratorTest {
 
     @Test
     fun `escapes project names in every generated text format`() {
-        val projectName = "Bob's & <App> \"\\${'$'}"
+        val projectName = "Bob's & <App> \"\\$"
         val files = KotlinMultiplatformProjectGenerator.generate(
             targets = KotlinMultiplatformTargetPlatform.entries.toSet(),
             projectId = "com.acme.demo",
             projectName = projectName,
         ).associateBy { it.relativePath }
 
-        val escapedXml = "Bob&apos;s &amp; &lt;App&gt; &quot;\\${'$'}"
-        val escapedAndroidString = "Bob\\'s &amp; &lt;App&gt; \\\"\\\\${'$'}"
-        val escapedKotlinString = """Bob's & <App> \"\\\${'$'}"""
-        val escapedPbxString = """Bob's & <App> \"\\${'$'}${'$'}"""
+        val escapedXml = "Bob&apos;s &amp; &lt;App&gt; &quot;\\$"
+        val escapedAndroidString = "Bob\\'s &amp; &lt;App&gt; \\\"\\\\$"
+        val escapedKotlinString = """Bob's & <App> \"\\\$"""
+        val escapedPbxString = """Bob's & <App> \"\\$$"""
         val xcodeProject = files.getValue("app/iosApp/module.xcodeproj/project.pbxproj").text()
         assertContains(xcodeProject, "path = \"$escapedPbxString.app\";")
         assertEquals(2, Regex.fromLiteral("PRODUCT_NAME = \"$escapedPbxString\";").findAll(xcodeProject).count())
@@ -324,7 +330,7 @@ class KotlinMultiplatformProjectGeneratorTest {
 
         val withAi = mode.toExtractionSchema().files.singleOrNull { it.relativePath == "AGENTS.md" }
         assertNotNull(withAi, "AGENTS.md should come from the Kotlin Multiplatform template")
-        assertContains((withAi as GeneratedFile).text(), "Kotlin Toolchain")
+        assertContains(withAi.text(), "Kotlin Toolchain")
 
         val withoutAi = mode.toExtractionSchema(generateAiFiles = false).relativePaths
         assertFalse("AGENTS.md" in withoutAi)
@@ -413,11 +419,48 @@ class KotlinMultiplatformProjectGeneratorTest {
             projectName = "Sample App",
         )
         val files = mode.toExtractionSchema().files
-        val gitignore = assertNotNull(files.singleOrNull { it.relativePath == ".gitignore" }) as GeneratedFile
-        assertEquals(KotlinMultiplatformGitIgnore + mcpConfigGitIgnoreEntries(AiAgent.entries.toSet()).joinToString("") { "$it\n" }, gitignore.text())
+        val gitignore = assertNotNull(files.singleOrNull { it.relativePath == ".gitignore" })
+        assertEquals(
+            KotlinMultiplatformGitIgnore + mcpConfigGitIgnoreEntries(supportedAiAgents.toSet()).joinToString("") { "$it\n" },
+            gitignore.text(),
+        )
         assertContains(gitignore.text(), "/.mcp.json\n")
 
         assertFalse(files.any { it.relativePath.startsWith(".idea/") })
+    }
+
+    @Test
+    fun `initialized Git repository stages generated files except ignored ones`(@TempDir projectDir: Path) = runBlocking {
+        KotlinMultiplatformApp(
+            targets = KotlinMultiplatformTargetPlatform.entries.toSet(),
+            projectId = TestProjectId,
+            projectName = "Sample App",
+        ).toExtractionSchema().extractTo(projectDir)
+
+        assertEquals(GitInitResult.Initialized, initGitRepository(projectDir))
+
+        val status = Git.open(projectDir.toFile()).use { it.status().call() }
+        val expectedStaged = [
+            ".gitignore",
+            ".gitattributes",
+            "AGENTS.md",
+            "README.md",
+            "project.yaml",
+            "core/src/GreetingUtil.kt",
+            "app/shared/module.yaml",
+            "app/shared/src/App.kt",
+            "app/androidApp/res/values/strings.xml",
+            "app/iosApp/module.xcodeproj/project.pbxproj",
+            "app/iosApp/module.xcodeproj/xcshareddata/xcschemes/app.xcscheme",
+        ]
+        for (path in expectedStaged) {
+            assertContains(status.added, path, "$path should be staged")
+        }
+        for (mcpPath in allMcpPaths) {
+            assertContains(status.ignoredNotInIndex, mcpPath, "$mcpPath should be ignored and not staged")
+        }
+        assertEquals(status.added, status.uncommittedChanges, "Unexpected unstaged changes")
+        assertTrue(status.untracked.isEmpty(), "Unexpected untracked files: ${status.untracked}")
     }
 
     @Test
@@ -494,14 +537,7 @@ class KotlinMultiplatformProjectGeneratorTest {
         projectName = "Sample App",
     )
 
-    private val allMcpPaths = [
-        ".mcp.json",
-        ".codex/config.toml",
-        ".agents/mcp_config.json",
-        ".junie/mcp/mcp.json",
-        ".pi/mcp.json",
-        ".opencode/opencode.json",
-    ]
+    private val allMcpPaths = supportedAiAgents.mapNotNull { it.mcpFilePath }
 
     @Test
     fun `empty agents set omits MCP configs in CMP mode`() {
@@ -509,6 +545,18 @@ class KotlinMultiplatformProjectGeneratorTest {
         for (mcpPath in allMcpPaths) {
             assertFalse(mcpPath in paths, "$mcpPath should be absent when agents is empty")
         }
+    }
+
+    @Test
+    fun `other agent preserves shared instructions without MCP configs`() {
+        val schema = cmpDesktopMode.toExtractionSchema(agents = [Agent.Other])
+
+        assertContains(schema.relativePaths, AgentsMdPath)
+        for (mcpPath in allMcpPaths) {
+            assertFalse(mcpPath in schema.relativePaths, "$mcpPath should be absent for other agents")
+        }
+        val gitignore = schema.files.single { it.relativePath == ".gitignore" }.text()
+        assertEquals(KotlinMultiplatformGitIgnore, gitignore, "Nothing should be added to .gitignore for unknown agents")
     }
 
     @Test
@@ -520,15 +568,8 @@ class KotlinMultiplatformProjectGeneratorTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = [
-        "CLAUDE, .mcp.json",
-        "CODEX, .codex/config.toml",
-        "ANTIGRAVITY, .agents/mcp_config.json",
-        "JUNIE, .junie/mcp/mcp.json",
-        "PI, .pi/mcp.json",
-        "OPENCODE, .opencode/opencode.json",
-    ])
-    fun `single agent generates only its config`(agent: AiAgent, expectedPath: String) {
+    @MethodSource("aiAgentsWithMcpPaths")
+    fun `single agent generates only its config`(agent: Agent, expectedPath: String) {
         val paths = cmpDesktopMode.toExtractionSchema(agents = [agent]).relativePaths
         assertContains(paths, expectedPath)
         for (mcpPath in allMcpPaths - expectedPath) {
@@ -538,27 +579,38 @@ class KotlinMultiplatformProjectGeneratorTest {
 
     @Test
     fun `Junie and Pi share claude schema content even when Claude not selected`() {
-        val juniePaths = cmpDesktopMode.toExtractionSchema(agents = [AiAgent.JUNIE, AiAgent.PI]).relativePaths
-        assertContains(juniePaths, ".junie/mcp/mcp.json")
-        assertContains(juniePaths, ".pi/mcp.json")
-        assertFalse(".mcp.json" in juniePaths)
+        val juniePath = requireNotNull(Agent.Junie.mcpFilePath)
+        val piPath = requireNotNull(Agent.Pi.mcpFilePath)
+        val claudePath = requireNotNull(Agent.ClaudeCode.mcpFilePath)
+        val juniePaths = cmpDesktopMode.toExtractionSchema(agents = [Agent.Junie, Agent.Pi]).relativePaths
+        assertContains(juniePaths, juniePath)
+        assertContains(juniePaths, piPath)
+        assertFalse(claudePath in juniePaths)
 
-        val files = cmpDesktopMode.toExtractionSchema(agents = [AiAgent.JUNIE, AiAgent.PI]).files
-        val junieContent = (files.single { it.relativePath == ".junie/mcp/mcp.json" } as TextGeneratedFile).content
-        val piContent = (files.single { it.relativePath == ".pi/mcp.json" } as TextGeneratedFile).content
+        val files = cmpDesktopMode.toExtractionSchema(agents = [Agent.Junie, Agent.Pi]).files
+        val junieContent = (files.single { it.relativePath == juniePath } as TextGeneratedFile).content
+        val piContent = (files.single { it.relativePath == piPath } as TextGeneratedFile).content
         assertEquals(junieContent, piContent, "Junie and Pi should get identical shared-schema content")
         assertContains(junieContent, "mcpServers")
     }
 
     @Test
     fun `Claude and Junie and Pi all share same config content`() {
-        val files = cmpDesktopMode.toExtractionSchema(agents = AiAgent.entries.toSet()).files
-        val claudeContent = (files.single { it.relativePath == ".mcp.json" } as TextGeneratedFile).content
-        val junieContent = (files.single { it.relativePath == ".junie/mcp/mcp.json" } as TextGeneratedFile).content
-        val piContent = (files.single { it.relativePath == ".pi/mcp.json" } as TextGeneratedFile).content
+        val claudePath = requireNotNull(Agent.ClaudeCode.mcpFilePath)
+        val juniePath = requireNotNull(Agent.Junie.mcpFilePath)
+        val piPath = requireNotNull(Agent.Pi.mcpFilePath)
+        val files = cmpDesktopMode.toExtractionSchema(agents = supportedAiAgents.toSet()).files
+        val claudeContent = (files.single { it.relativePath == claudePath } as TextGeneratedFile).content
+        val junieContent = (files.single { it.relativePath == juniePath } as TextGeneratedFile).content
+        val piContent = (files.single { it.relativePath == piPath } as TextGeneratedFile).content
         assertEquals(claudeContent, junieContent)
         assertEquals(claudeContent, piContent)
     }
 
-
+    companion object {
+        @JvmStatic
+        private fun aiAgentsWithMcpPaths(): List<Arguments> = supportedAiAgents.mapNotNull { agent ->
+            agent.mcpFilePath?.let { Arguments.of(agent, it) }
+        }
+    }
 }

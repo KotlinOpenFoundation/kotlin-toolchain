@@ -6,6 +6,7 @@ package org.jetbrains.amper.cli.commands
 
 import com.github.ajalt.clikt.command.SuspendingCliktCommand
 import com.github.ajalt.clikt.completion.SuspendingCompletionCommand
+import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.obj
 import com.github.ajalt.clikt.core.subcommands
@@ -23,12 +24,18 @@ import com.github.ajalt.clikt.parameters.types.path
 import com.github.ajalt.mordant.terminal.warning
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.Kernel32Util
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.debug.DebugProbes
 import kotlinx.datetime.LocalDateTime
+import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.buildinfo.AmperBuild
 import org.jetbrains.amper.cli.AmperHelpFormatter
 import org.jetbrains.amper.cli.AmperVersion
+import org.jetbrains.amper.cli.analytics.CliFusReporter
+import org.jetbrains.amper.cli.analytics.FusEnvironmentDetection
+import org.jetbrains.amper.cli.analytics.InvokedCommand
+import org.jetbrains.amper.cli.analytics.promptForConsent
 import org.jetbrains.amper.cli.commands.ide.IdeIntegrationCommand
 import org.jetbrains.amper.cli.commands.show.ShowCommand
 import org.jetbrains.amper.cli.commands.tools.ToolCommand
@@ -41,6 +48,11 @@ import org.jetbrains.amper.cli.unwrap
 import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.cli.withShowCommandSuggestions
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.fus.client.FUS_ENABLED
+import org.jetbrains.amper.fus.consent.FusConsent
+import org.jetbrains.amper.fus.schema.FusEvents
+import org.jetbrains.amper.fus.schema.trimKtcVersionForFus
+import org.jetbrains.amper.system.info.SystemInfo
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
 import org.jetbrains.amper.telemetry.useWithoutCoroutines
@@ -51,6 +63,24 @@ import java.io.PrintStream
 import kotlin.io.path.Path
 
 internal class RootCommand : SuspendingCliktCommand(name = "kotlin") {
+
+    /**
+     * The command that the user invoked, or null if the CLI was invoked without any command.
+     *
+     * This must be set by the caller based on the parsed command line, because the Clikt context doesn't know about
+     * the nested subcommands yet when [run] is executed: subcommands only register themselves in their parent's
+     * context when they are run, which happens after this root command's [run].
+     */
+    var invokedCommand: InvokedCommand? = null
+
+    /**
+     * A [CoroutineScope] that defines the lifetime of the command execution.
+     * It terminates right after the root AND subcommands complete.
+     *
+     * This cannot be replaced by a local `coroutineScope` in [run] here, even without [allowMultipleSubcommands],
+     * because the root command's `run` completes before the subcommands are run.
+     */
+    lateinit var commandChainExecutionScope: CoroutineScope
 
     init {
         versionOption(
@@ -68,6 +98,7 @@ internal class RootCommand : SuspendingCliktCommand(name = "kotlin") {
             CleanCommand(),
             CleanSharedCachesCommand(),
             ComposeHotReloadMcpServerCommand(),
+            DataCollectionConsentCommand(),
             DoCustomCommand(),
             SuspendingCompletionCommand(
                 help = "Generate a tab-completion script for the Kotlin CLI for the given shell (bash, zsh, or fish)",
@@ -91,6 +122,10 @@ internal class RootCommand : SuspendingCliktCommand(name = "kotlin") {
             suggestTypoCorrection = suggestTypoCorrection.withShowCommandSuggestions()
         }
     }
+
+    // So run() gets called when users just call 'kotlin' without command instead of immediately printing the help.
+    // We do print the help manually at the end of run() here.
+    override val invokeWithoutSubcommand: Boolean = true
 
     private val consoleLogLevel by option(
         "--log-level",
@@ -152,6 +187,26 @@ internal class RootCommand : SuspendingCliktCommand(name = "kotlin") {
                 installCoroutinesDebugProbes()
             }
         }
+
+        if (FUS_ENABLED && currentContext.invokedSubcommand !is DataCollectionConsentCommand) {
+            val consentState = spanBuilder("Detect FUS consent").use {
+                FusConsent.detect { terminal.promptForConsent() }
+            }
+            CliFusReporter.setupAsync(
+                userCacheRoot = sharedCacheDir,
+                terminal = terminal,
+                consentState = consentState,
+                fusCoroutineScope = commandChainExecutionScope,
+            )
+            // We sent this here synchronously to have a consistently missing projectId (otherwise it's going to race).
+            // The overhead is minimal (~15ms).
+            spanBuilder("Send baseline FUS events").use {
+                sendBaselineFusEvent()
+            }
+        }
+        if (currentContext.invokedSubcommand == null) {
+            throw PrintHelpMessage(currentContext)
+        }
     }
 
     data class CommonOptions(
@@ -197,6 +252,24 @@ internal class RootCommand : SuspendingCliktCommand(name = "kotlin") {
     private fun isWindowsArm64(): Boolean = isWindows() && System.getProperty("os.arch") == "aarch64"
 
     private fun isWindows(): Boolean = System.getProperty("os.name").lowercase().contains("win")
+
+    private fun sendBaselineFusEvent() {
+        CliFusReporter.log(FusEvents.CommandInvoked) {
+            command = invokedCommand?.name
+            subcommands = invokedCommand?.subcommands
+            osFamily = SystemInfo.CurrentHost.family
+            cpuArch = SystemInfo.CurrentHost.arch
+            ciSystem = FusEnvironmentDetection.ciSystem
+            aiAgent = FusEnvironmentDetection.aiAgent
+            ide = FusEnvironmentDetection.ide
+            callerType = FusEnvironmentDetection.callerType
+            interactive = terminal.terminalInfo.interactive
+            currentKtcVersion = AmperBuild.mavenVersion.trimKtcVersionForFus()
+            oldestInstalledKtcVersion = sharedCacheDir.cachedKtcVersions()
+                .minByOrNull { ComparableVersion(it.replace("-dev-", "-alpha")) }
+                ?.trimKtcVersionForFus()
+        }
+    }
 }
 
 private class DebuggingOptions : OptionGroup(name = "Debugging options") {

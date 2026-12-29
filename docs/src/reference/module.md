@@ -306,6 +306,7 @@ Read more in the [Testing](../user-guide/testing.md) section.
 | `resourcePackaging: object`   | (empty)                 | Configure how duplicate Java resources from dependencies are packaged in an Android app. See [Resolving duplicate Java resources](../user-guide/product-types/android-app.md#resolving-duplicate-java-resources).                               |
 | `abiFilters: string list`     | (all ABIs)              | The Android ABIs to package native libraries for. When unset, all ABIs are packaged. See [Filtering native library ABIs](../user-guide/product-types/android-app.md#filtering-native-library-abis). |
 | `parcelize: object \| string` | (disabled)              | Configure [Parcelize](https://developer.android.com/kotlin/parcelize).                                                                                                                                                                          |
+| `desugaring: object \| string` | (disabled)            | Configure [core library desugaring](https://developer.android.com/studio/write/java8-support) to use Java 8+ APIs, such as `java.time`, on older Android versions.                                                                              |
 | `buildToolsVersion: string`   | 37.0.0                  | Version of [SDK Build Tools](https://developer.android.com/tools/releases/build-tools) to use.                                                                                                                                                  |
 
 #### `settings.android.compileSdk`
@@ -378,6 +379,53 @@ settings:
       additionalAnnotations: [ com.example.MyCommonParcelize ]
 ```
 
+#### `settings.android.desugaring`
+
+`settings.android.desugaring` configures [core library desugaring](https://developer.android.com/studio/write/java8-support),
+which makes Java 8+ APIs, such as `java.time`, available on older Android versions. In libraries, enabling it also
+declares this requirement for the applications that consume the library. The value can be the simple `enabled`
+string, or an object with the following attributes:
+
+| Attribute            | Default | Description |
+|----------------------|---------|-------------|
+| `enabled: boolean`   | `false` | Whether to enable core library desugaring. When enabled, Java 8+ APIs, such as `java.time`, can be used on Android versions that don't support them natively. |
+| `library: string`    | `com.android.tools:desugar_jdk_libs:2.1.5` | The [desugar_jdk_libs](https://github.com/google/desugar_jdk_libs) library that provides implementations of the desugared APIs, as `groupId:artifactId[:version]` Maven coordinates or a catalog reference. The version is optional and defaults to the version shown in the Default column. See below for choosing the artifact and the version. |
+
+**Choosing the `library`.** The artifact selects the set of the desugared APIs: the default `desugar_jdk_libs`
+covers the commonly used ones, such as `java.time`, `desugar_jdk_libs_nio` extends it with `java.nio` APIs,
+and `desugar_jdk_libs_minimal` includes the smallest set. The version can be omitted to use the default one.
+[Read more](https://d.android.com/r/tools/api-desugaring-flavors).
+
+The version determines which Java APIs are available on older Android devices:
+newer releases of [desugar_jdk_libs](https://github.com/google/desugar_jdk_libs/blob/master/CHANGELOG.md)
+include more of them. See also the [list of desugared APIs](https://developer.android.com/studio/write/java8-support-table).
+
+* The **default version** is kept compatible with the Android Gradle plugin used by the toolchain and is a
+  good choice in most cases.
+* A **newer version** includes all APIs from the older releases. If a dependency asks for one, the build
+  message names the minimal version to set.
+* An **older version** is never required, includes fewer APIs, and makes sense only as a deliberate choice,
+  such as a library keeping the requirement for its consumers low.
+
+In libraries, the chosen library coordinates are also declared to the applications that consume the
+library, so keeping the defaults is friendly to them as well.
+
+```yaml title="Short form"
+# Enables core library desugaring
+settings:
+  android:
+    desugaring: enabled
+```
+
+```yaml title="Full form"
+# Enables core library desugaring with a specific desugar_jdk_libs artifact and version
+settings:
+  android:
+    desugaring:
+      enabled: true
+      library: com.android.tools:desugar_jdk_libs_nio:2.0.3
+```
+
 #### `settings.android.signing`
 
 `settings.android.signing` configures signing of Android apps [Read more](https://developer.android.com/studio/publish/app-signing)
@@ -396,7 +444,7 @@ framework. Read more about [Compose configuration](../user-guide/builtin-tech/co
 | Attribute              | Default  | Description                                                    |
 |------------------------|----------|----------------------------------------------------------------|
 | `enabled: boolean`     | `false`  | Enable Compose runtime, dependencies and the compiler plugins. |
-| `version: string`      | `1.12.1` | The Compose plugin version to use.                             |
+| `version: string`      | `1.13.0` | The Compose plugin version to use.                             |
 | `resources: object`    |          | Compose Resources settings.                                    |
 | `experimental: object` |          | Experimental Compose settings.                                 |
 
@@ -418,7 +466,7 @@ framework. Read more about [Compose configuration](../user-guide/builtin-tech/co
 
 | Attribute         | Default | Description                                      |
 |-------------------|---------|--------------------------------------------------|
-| `version: string` | `1.2.0` | The Compose Hot Reload toolchain version to use. |
+| `version: string` | `1.3.0` | The Compose Hot Reload toolchain version to use. |
 
 Examples:
 
@@ -431,14 +479,14 @@ settings:
 settings:
   compose:
     enabled: true
-    version: 1.12.1
+    version: 1.12.2
 ```
 
 ```yaml title="Full form with resources configuration"
 settings:
   compose:
     enabled: true
-    version: 1.12.1
+    version: 1.12.2
     resources:
       packageName: "com.example.myapp.resources"
       exposedAccessors: true
@@ -571,7 +619,7 @@ Read more about [testing support](../user-guide/testing.md).
 | `explicitApi: enum`              | `disable`                     | Enforce the [explicit API mode](https://kotlinlang.org/docs/whatsnew14.html#explicit-api-mode-for-library-authors) (`strict`, `warning`, or `disable`). Ignored for test sources. |
 | `freeCompilerArgs: string list`  | `[]`                          | Pass any [compiler option](https://kotlinlang.org/docs/compiler-reference.html#compiler-options) directly.                                                                        |
 | `jsPlainObjects: object \| enum` |                               | Enable the Kotlin JS-plain-objects compiler plugin.                                                                                                                               |
-| `ksp: object`                    |                               | Configure [Kotlin Symbol Processing](../user-guide/advanced/ksp.md).                                                                                                              |
+| `ksp: object`                    |                               | Configure [Kotlin Symbol Processing](../user-guide/builtin-tech/ksp/index.md).                                                                                                              |
 | `languageVersion: enum`          | (major.minor from `version`)  | Provide source compatibility with the specified version of Kotlin.                                                                                                                |
 | `linkerOptions: string list`     | `[]`                          | (Only for [native targets](https://kotlinlang.org/docs/native-target-support.html)) Additional arguments to pass to the linker during binary building.                            |
 | `noArg: object`                  |                               | Configure the [Kotlin no-arg compiler plugin](https://kotlinlang.org/docs/no-arg-plugin.html).                                                                                    |
@@ -645,7 +693,7 @@ plugin.
 | Attribute          | Default      | Description                                        |
 |--------------------|--------------|----------------------------------------------------|
 | `enabled: boolean` | `false`      | Enable the Kotlin DataFrame compiler plugin        |  
-| `version: string`  | `1.0.0-rc01` | The version of the Kotlin DataFrame library to use |  
+| `version: string`  | `1.0.0-rc02` | The version of the Kotlin DataFrame library to use |  
 
 #### `settings.kotlin.jsPlainObjects`
 
@@ -693,12 +741,12 @@ settings:
 
 #### `settings.kotlin.ksp`
 
-`settings.kotlin.ksp` configures the [Kotlin Symbol Processing mechanism](../user-guide/advanced/ksp.md),
+`settings.kotlin.ksp` configures the [Kotlin Symbol Processing mechanism](../user-guide/builtin-tech/ksp/index.md),
 which allows processing Kotlin source code with custom processors (usually to generate extra code).
 
 | Attribute                               | Default | Description                                                                                                              |
 |-----------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------|
-| `version: string`                       | `2.3.12` | The version of KSP to use                                                                                               |  
+| `version: string`                       | `2.3.14` | The version of KSP to use                                                                                               |  
 | `processors: string list`               | `[]`    | The list of KSP processors to use. Each item can be a path to a local module, a catalog reference, or maven coordinates. |  
 | `processorOptions: map<string, string>` | `{}`    | Some options to pass to KSP processors. Refer to each processor documentation for details.                               |  
 
@@ -731,7 +779,7 @@ The value can be the simple `enabled` string, or an object with the following at
 | Attribute          | Default  | Description                                                                                                                                                                           |
 |--------------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `enabled: boolean` | `false`  | Enable the `@Serializable` annotation processing, and add the core serialization library. When enabled, a built-in catalog for kotlinx.serialization format dependencies is provided. |
-| `version: string`  | `1.11.0` | The version to use for the core serialization library and the serialization formats.                                                                                                  |
+| `version: string`  | `1.13.0` | The version to use for the core serialization library and the serialization formats.                                                                                                  |
 
 !!! warning
 
@@ -778,8 +826,9 @@ dependencies:
 | Attribute           | Default | Description                                                                                                          |
 |---------------------|---------|----------------------------------------------------------------------------------------------------------------------|
 | `enabled: boolean`  | `false` | Enable the Ktor server framework. This is just a convenience to generate library catalog entries for Ktor libraries. |  
-| `version: string`   | `3.6.0` | The Ktor version used for the BOM and in the generated library catalog entries                                       |  
+| `version: string`   | `3.6.2` | The Ktor version used for the BOM and in the generated library catalog entries                                       |  
 | `applyBom: boolean` | `true`  | Whether to apply the Ktor BOM                                                                                        |
+| `openApi: object`   |         | Configures the generation of OpenAPI specifications. See [`settings.ktor.openApi`](#settingsktoropenapi).            |
 
 Example:
 
@@ -788,6 +837,31 @@ settings:
   ktor:
     enabled: true
     version: 2.3.2 # version customization
+```
+
+#### `settings.ktor.openApi`
+
+`settings.ktor.openApi` configures the [Ktor compiler plugin for OpenAPI](https://ktor.io/docs/openapi-spec-generation.html),
+which generates OpenAPI metadata based on the routing code.
+Enabling it requires Kotlin 2.4.0 or higher, and Ktor 3.4.0 or higher.
+The value can be the simple `enabled` string, or an object with the following attributes:
+
+| Attribute                | Default | Description                                                                                                                                                                                                       |
+|--------------------------|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `enabled: boolean`       | `false` | Enable the Ktor compiler plugin for OpenAPI route annotation code generation, and add the `io.ktor:ktor-server-routing-openapi` runtime dependency (using `settings.ktor.version`)                                  |
+| `codeInference: boolean` | `true`  | Whether the compiler should try to infer OpenAPI metadata from the routing code. Disable this if the inference produces incorrect results, or if you prefer to annotate your routes explicitly.                    |
+| `onlyCommented: boolean` | `false` | Whether only routing calls with a preceding comment (KDoc or line comment) should be processed. By default, all routing calls are processed except those explicitly marked with `@ignore`.                        |
+
+Example:
+
+```yaml
+settings:
+  ktor:
+    enabled: true
+    openApi:
+      enabled: true
+      codeInference: false
+      onlyCommented: true
 ```
 
 ### `settings.lombok`
@@ -827,7 +901,7 @@ settings:
 ### `settings.publishing`
 
 `settings.publishing` configures the publication of the module to Maven repositories.
-Read more in the [Publishing](../user-guide/publishing.md) section.
+Read more in the [Publishing libraries](../user-guide/publishing/libraries.md) guide.
 
 | Attribute              | Default          | Description                                                                                                                                                                                                                                    |
 |------------------------|------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -836,7 +910,7 @@ Read more in the [Publishing](../user-guide/publishing.md) section.
 | `version: string`      | `null`           | Version of the published Maven artifact.                                                                                                                                                                                                      |
 | `artifactId: string`   | (module name)    | Base artifact ID of the published Maven artifacts (for multiplatform libraries, a suffix may be appended to distinguish artifacts from different platforms).                                                                                   |
 | `pom: object`          |                  | Custom metadata to configure in the published `pom.xml` file.                                                                                                                                                                                  |
-| `signArtifacts: boolean` | `false`        | If set to true, artifacts published to Maven repositories are signed with a private PGP signing key, and these signatures are published as extra artifacts. The key must be specified via the `KOTLIN_TOOLCHAIN_SIGNING_KEY` environment variable in the ASCII-armored format (and its passphrase, if any, via `KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE`). |
+| `signArtifacts: boolean` | `false`        | If set to true, artifacts published to Maven repositories (except Maven Local) are signed with a private PGP signing key, and these signatures are published as extra artifacts. The key must be specified via the `KOTLIN_TOOLCHAIN_SIGNING_KEY` environment variable in the ASCII-armored format (and its passphrase, if any, via `KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE`). If the key contains several usable signing subkeys, the one to sign with must be specified via `KOTLIN_TOOLCHAIN_SIGNING_KEY_ID`. |
 | `publishSources: boolean` | `false`       | If set to true, JARs with sources for each platform are published as extra artifacts.                                                                                                                                                          |
 | `checksums: enum list` | `[md5, sha1]`    | The list of checksums to publish for each artifact (possible values: `md5`, `sha1`, `sha256`, `sha512`). By default, only the checksums required by Maven Central are published to reduce the number of files.                                 |
 | `mavenCentral: object` | (disabled)       | Configures publication to Maven Central (via the Publish portal).                                                                                                                                                                              |
@@ -863,10 +937,12 @@ Maven Central publication, and is usually the same for the whole project, thus c
 
 `settings.publishing.mavenCentral` configures publication to Maven Central (via the Publish portal):
 
-| Attribute               | Default  | Description                                                                                                                                                                            |
-|-------------------------|----------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `enabled: boolean`      | `false`  | Enables publication to Maven Central, which can then be triggered using `kotlin publish mavenCentral`.                                                                                 |
-| `publishingMode: enum`  | `manual` | Whether the publication should be fully automated, or pause for manual verification. With `manual`, the publication pauses after validation of the uploaded deployment bundle and awaits a manual trigger from the Central Portal UI. With `auto`, it automatically continues and publishes the deployment without manual intervention. |
+| Attribute                | Default  | Description                                                                                                                                                                                                                                                                                                                             |
+|--------------------------|----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `enabled: boolean`       | `false`  | Enables publication to Maven Central, which can then be triggered using `kotlin publish mavenCentral`.                                                                                                                                                                                                                                  |
+| `publishingMode: enum`   | `manual` | Whether the publication should be fully automated, or pause for manual verification. With `manual`, the publication pauses after validation of the uploaded deployment bundle and awaits a manual trigger from the Central Portal UI. With `auto`, it automatically continues and publishes the deployment without manual intervention. |
+| `notifyKlibsIo: boolean` | `false`  | Enables sending automatic notifications to [klibs.io](https://klibs.io) after successfully publishing to Maven Central. It sends the library's Maven coordinates, so the project can be listed on the platform without waiting for the regular Maven Central scan. Works with Kotlin Multiplatform library modules only.                |
+
 
 ### `settings.springBoot`
 

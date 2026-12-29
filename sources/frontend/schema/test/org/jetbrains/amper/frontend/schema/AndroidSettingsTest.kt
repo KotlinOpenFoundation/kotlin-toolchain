@@ -4,9 +4,10 @@
 
 package org.jetbrains.amper.frontend.schema
 
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.amper.frontend.aomBuilder.doReadProjectModel
 import org.jetbrains.amper.frontend.helpers.FrontendTestCaseBase
-import org.jetbrains.amper.frontend.helpers.readProjectContextWithTestFrontendResolver
+import org.jetbrains.amper.frontend.helpers.readTestProjectContext
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
 import kotlin.io.path.Path
 import kotlin.io.path.div
@@ -19,8 +20,8 @@ internal class AndroidSettingsTest : FrontendTestCaseBase(Path("testResources") 
         val testProjectDir = base.resolve("effective-namespace")
         val problemReporter = CollectingProblemReporter()
         val model = context(problemReporter) {
-            val context = readProjectContextWithTestFrontendResolver(testProjectDir)
-            context.doReadProjectModel(pluginData = emptyList(), mavenPluginXmls = emptyList())
+            val context = readTestProjectContext(testProjectDir)
+            runBlocking { context.doReadProjectModel(pluginData = emptyList(), mavenPluginXmls = emptyList()) }
         }
         val actualNamespaces = model.modules.associate { module ->
             val androidSettings = module.leafFragments.single { !it.isTest }.settings.android

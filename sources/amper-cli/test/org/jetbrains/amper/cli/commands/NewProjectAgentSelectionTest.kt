@@ -13,8 +13,9 @@ import com.github.ajalt.mordant.input.KeyboardEvent
 import com.github.ajalt.mordant.rendering.AnsiLevel
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.terminal.TerminalRecorder
+import org.jetbrains.amper.agentdetection.Agent
 import org.jetbrains.amper.projectwizard.AgentsMdPath
-import org.jetbrains.amper.projectwizard.AiAgent
+import org.jetbrains.amper.projectwizard.supportedAiAgents
 import org.jetbrains.amper.test.runTestWithMdc
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -34,14 +35,15 @@ class NewProjectAgentSelectionTest {
     lateinit var tempDir: Path
 
     @Test
-    fun `enter accepts installation and all agents are preselected`() {
+    fun `enter accepts installation and the given agents are preselected`() {
         val recorder = interactiveRecorder("").apply {
             inputEvents.addAll([KeyboardEvent("Enter"), Cancel])
         }
 
-        val selected = Terminal(terminalInterface = recorder).promptForAiAgents()
+        val selected = Terminal(terminalInterface = recorder)
+            .promptForAiAgents(preselected = setOf(Agent.Codex, Agent.Junie))
 
-        assertEquals(AiAgent.entries.toSet(), selected)
+        assertEquals(setOf(Agent.Codex, Agent.Junie), selected)
         assertEquals(Cancel, recorder.inputEvents.single())
         assertContains(recorder.output(), "Install AI agent configuration? (Y/n)")
     }
@@ -52,9 +54,9 @@ class NewProjectAgentSelectionTest {
             inputEvents.addAll([KeyboardEvent(" "), KeyboardEvent("Enter"), Cancel])
         }
 
-        val selected = Terminal(terminalInterface = recorder).promptForAiAgents()
+        val selected = Terminal(terminalInterface = recorder).promptForAiAgents(preselected = supportedAiAgents.toSet())
 
-        assertEquals(AiAgent.entries.toSet() - AiAgent.CLAUDE, selected)
+        assertEquals(supportedAiAgents.toSet() - Agent.ClaudeCode, selected)
         assertEquals(Cancel, recorder.inputEvents.single())
     }
 
@@ -62,7 +64,7 @@ class NewProjectAgentSelectionTest {
     fun `declining installation skips the agent picker`() {
         val recorder = interactiveRecorder("n").apply { inputEvents.add(Cancel) }
 
-        val selected = Terminal(terminalInterface = recorder).promptForAiAgents()
+        val selected = Terminal(terminalInterface = recorder).promptForAiAgents(preselected = supportedAiAgents.toSet())
 
         assertTrue(selected.isEmpty())
         assertFalse("Please select at least one AI agent" in recorder.output())
@@ -72,27 +74,27 @@ class NewProjectAgentSelectionTest {
     @Test
     fun `EOF and cancellation abort instead of accepting defaults`() {
         assertFailsWith<PrintMessage> {
-            Terminal(terminalInterface = interactiveRecorder()).promptForAiAgents()
+            Terminal(terminalInterface = interactiveRecorder()).promptForAiAgents(preselected = supportedAiAgents.toSet())
         }
         val recorder = interactiveRecorder("y").apply { inputEvents.add(Cancel) }
         assertFailsWith<PrintMessage> {
-            Terminal(terminalInterface = recorder).promptForAiAgents()
+            Terminal(terminalInterface = recorder).promptForAiAgents(preselected = supportedAiAgents.toSet())
         }
     }
 
     @Test
     fun `empty selection cannot be confirmed and must be retried`() {
         val recorder = interactiveRecorder("y").apply {
-            for (index in AiAgent.entries.indices) {
+            for (index in supportedAiAgents.indices) {
                 inputEvents.add(KeyboardEvent(" "))
-                if (index != AiAgent.entries.lastIndex) inputEvents.add(KeyboardEvent("ArrowDown"))
+                if (index != supportedAiAgents.lastIndex) inputEvents.add(KeyboardEvent("ArrowDown"))
             }
             inputEvents.addAll([KeyboardEvent("Enter"), KeyboardEvent(" "), KeyboardEvent("Enter"), Cancel])
         }
 
-        val selected = Terminal(terminalInterface = recorder).promptForAiAgents()
+        val selected = Terminal(terminalInterface = recorder).promptForAiAgents(preselected = supportedAiAgents.toSet())
 
-        assertEquals(setOf(AiAgent.CLAUDE), selected)
+        assertEquals(setOf(Agent.ClaudeCode), selected)
         assertEquals(Cancel, recorder.inputEvents.single())
     }
 
@@ -117,7 +119,7 @@ class NewProjectAgentSelectionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["--no-ai", "--agent=antigravity"])
+    @ValueSource(strings = ["--no-ai", "--agent=antigravity", "--agent=other"])
     fun `explicit AI options skip both interactive AI questions`(option: String) = runTestWithMdc {
         val recorder = interactiveRecorder().apply { inputEvents.add(Cancel) }
         val outputDir = tempDir / "myapp"
@@ -132,6 +134,7 @@ class NewProjectAgentSelectionTest {
         assertEquals(Cancel, recorder.inputEvents.single())
         assertEquals(option == "--agent=antigravity", (outputDir / ".agents/mcp_config.json").exists())
         assertFalse((outputDir / ".mcp.json").exists())
+        assertEquals(option != "--no-ai", (outputDir / AgentsMdPath).exists())
     }
 
     private suspend fun runCommand(

@@ -15,12 +15,17 @@ import org.jetbrains.amper.cli.test.utils.runSlowTest
 import org.jetbrains.amper.frontend.schema.DefaultVersions
 import org.jetbrains.amper.test.AmperCliResult
 import org.jetbrains.amper.test.Dirs
-import org.jetbrains.amper.test.assertEqualsIgnoreLineSeparator
-import org.jetbrains.amper.test.normalizeLineSeparators
+import org.jetbrains.amper.test.golden.SystemDependentGoldenFormatter
+import org.jetbrains.amper.test.golden.SystemLineSeparatorGoldenFormatter
+import org.jetbrains.amper.test.golden.TemplatingGoldenFormatter
+import org.jetbrains.amper.test.golden.TemplatingGoldenFormatter.Variable
+import org.jetbrains.amper.test.golden.assertContentEqualsGoldenFile
+import org.jetbrains.amper.test.golden.plus
 import org.junit.jupiter.api.Tag
 import org.slf4j.event.Level
 import java.io.File
 import java.nio.file.Path
+import kotlin.io.path.absolutePathString
 import kotlin.io.path.div
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -41,7 +46,7 @@ class PluginsTest : CliTestBase() {
             assertStdoutContains("task :app1:generate-konfig@build-konfig -> :build-konfig-plugin:runtimeClasspathJvm")
             assertStdoutContains(
                 "task :app1:print-generated-sources@build-konfig -> " +
-                        ":build-konfig-plugin:runtimeClasspathJvm, :app1:generate-konfig@build-konfig"
+                        ":app1:generate-konfig@build-konfig, :build-konfig-plugin:runtimeClasspathJvm"
             )
         }
 
@@ -57,38 +62,39 @@ class PluginsTest : CliTestBase() {
     @Tag("gold-file")
     fun `distribution plugin`() = runSlowTest {
         val testProjectSourcesDir = testProject("extensibility/distribution")
-        val r1 = runCli(
+        val result = runCli(
             projectDir = testProjectSourcesDir,
             "task", ":app:build@distribution-plugin",
         )
 
-        val buildDir = tempRoot / "build"
-        val projectDir = r1.projectDir
-        val expectedOutputPath = testProjectSourcesDir / "expected-plugin-output.txt"
+        /*
+        Expectations form expected-plugin-output.txt, explained:
 
-        // In the 'core' and 'lib' modules, the Kotlin version is not overridden, so we expect the default in the
-        //   corresponding classpaths.
-        // We expect Kotlin 2.3.0 specifically in the 'from-catalog' because the 'app' module
-        //   overrides settings.kotlin.version.
-        // We expect Kotlin 2.3.10 specifically in the 'compile' classpaths
-        //   despite the fact that the 'app' module overrides settings.kotlin.version.
-        //   In 'compile', the version is aligned with the runtime classpath of the module.
-        //   The runtime classpath of the module gets the default Kotlin version transitively from core/lib because it's
-        //   higher, so we expect the default Kotlin version even though it sets Kotlin to 2.2.10 explicitly.
-        val actualOutputSubstituted = r1.extractCustomTaskStdout(
-            moduleName = "app",
-            taskName = "build",
-            pluginName = "distribution-plugin",
-        )
-            .replace(projectDir.toString(), $$"$projectDir")
-            .replace(Dirs.userCacheRoot.toString(), $$"${Dirs.userCacheRoot}")
-            .replace(DefaultVersions.kotlin, $$"${DefaultVersions.kotlin}")
-            .replace(buildDir.toString(), $$"$buildDir")
-            .replace(File.separatorChar, '/')
-        assertEqualsIgnoreLineSeparator(
-            expectedOutputPath.readText(),
-            actualOutputSubstituted,
-            expectedOutputPath,
+        - base (app's runtime): Kotlin 2.4.20, because transitively got from 'lib' (higher than 'app' and 'core')
+        - core: Kotlin 2.4.10, as declared in settings
+        - lib: Kotlin 2.4.20, as declared in settings, because it's higher than 'core' anyway
+        - kotlin-poet: Kotlin 2.1.21 (transitive of kotlin-poet, no impact of current module)
+        - from-catalog: Kotlin 2.4.0 (specified by the 'app' module -> defines $kotlin.reflect catalog entry)
+        - compile: Kotlin 2.4.20, because the version is aligned with that of the runtime classpath of the
+            module, which gets the highest version from 'lib' as a transitive dependency
+        - moduleCompile: Kotlin 2.4.20, because transitively got from 'lib', and it's higher
+        - combined: Kotlin 2.4.20 (from 'lib'), kotlin-reflect 2.4.0 (version specified by the 'app' module -> defines $kotlin.reflect catalog entry)
+         */
+        @OptIn(SystemDependentGoldenFormatter::class)
+        assertContentEqualsGoldenFile(
+            goldenFile = testProjectSourcesDir / "expected-plugin-output.txt",
+            actualContent = result.extractCustomTaskStdout(
+                moduleName = "app",
+                taskName = "build",
+                pluginName = "distribution-plugin",
+            ),
+            // TODO use .gitattributes to ensure constant line endings for pure golden files
+            goldenFormatter = SystemLineSeparatorGoldenFormatter + TemplatingGoldenFormatter(variables = [
+                Variable(placeholder = $$"$projectDir", value = result.projectDir.absolutePathString()),
+                Variable(placeholder = $$"${Dirs.userCacheRoot}", value = Dirs.userCacheRoot.absolutePathString()),
+                Variable(placeholder = $$"$buildDir", value = (tempRoot / "build").absolutePathString()),
+                Variable(placeholder = "/", value = File.separator),
+            ]),
         )
     }
 
@@ -348,7 +354,7 @@ class PluginsTest : CliTestBase() {
         )
 
         assertContains(
-            charSequence = (r.projectDir / "app" / "konfig.properties").readText().normalizeLineSeparators(),
+            charSequence = (r.projectDir / "app" / "konfig.properties").readText().lines().joinToString("\n"),
             other = """
                 ID=chair-red-dog
                 VERSION=1.0
@@ -439,13 +445,13 @@ class PluginsTest : CliTestBase() {
             assertErrors(
                 "${projectDir / "app" / "module.yaml"}:5:3: Unknown plugin ID `unknown`. Ensure the corresponding plugin is registered in the `project.yaml` in the `plugins:` list.",
                 "${projectDir / "app" / "module.yaml"}:7:5: Unknown property `hello` (inferred type `string`) in `Settings`",
-                "${projectDir / "invalid-plugin-yaml-2" / "plugin.yaml"}:3:5: Expected a value: `existingTaskAction {..}`",
+                "${projectDir / "invalid-plugin-yaml-2" / "plugin.yaml"}:3:13: Expected a value: `existingTaskAction {..}`",
                 "${projectDir / "invalid-plugin-yaml-2" / "plugin.yaml"}:5:13: Expected a value: `existingTaskAction {..}`",
-                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:2:3: Expected a value: `Task {..}`",
+                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:2:14: Expected a value: `Task {..}`",
                 "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:5:16: Unexpected custom YAML type tag",
-                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:5:3: Expected a value: `Task {..}`",
+                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:5:16: Expected a value: `Task {..}`",
                 "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:6:22: Unexpected custom YAML type tag",
-                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:6:3: Expected a value: `Task {..}`",
+                "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:6:22: Expected a value: `Task {..}`",
                 "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:8:13: The task action function specifier `com.example.nonExistentTask` doesn't correspond to any available `@TaskAction`-annotated top-level functions. Available task action functions: `<none>`",
                 "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:10:13: The task action function specifier `com.example.nonExistentTask` doesn't correspond to any available `@TaskAction`-annotated top-level functions. Available task action functions: `<none>`",
                 "${projectDir / "invalid-plugin-yaml" / "plugin.yaml"}:4:13: Missing task action function specifier. Add the `!<fully-qualified-task-action-function-name>` YAML type tag to the mapping. Available task action functions: `<none>`",
@@ -747,15 +753,16 @@ class PluginsTest : CliTestBase() {
         output: String,
     ) = assertContains(extractCustomTaskStdout(moduleName, taskName, pluginName), output)
 
+    @OptIn(SystemDependentGoldenFormatter::class)
     private fun AmperCliResult.assertCustomTaskStdoutEquals(
         expected: Path,
         moduleName: String,
         taskName: String,
         pluginName: String,
-    ) = assertEqualsIgnoreLineSeparator(
-        expected.readText(),
-        extractCustomTaskStdout(moduleName, taskName, pluginName),
-        expected,
+    ) = assertContentEqualsGoldenFile(
+        goldenFile = expected,
+        actualContent = extractCustomTaskStdout(moduleName, taskName, pluginName),
+        goldenFormatter = SystemLineSeparatorGoldenFormatter,
     )
 
     private fun AmperCliResult.extractCustomTaskStdout(

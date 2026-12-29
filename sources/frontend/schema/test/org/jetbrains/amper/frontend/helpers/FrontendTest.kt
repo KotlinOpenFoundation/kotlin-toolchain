@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+ * Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
  */
 
 package org.jetbrains.amper.frontend.helpers
@@ -7,41 +7,72 @@ package org.jetbrains.amper.frontend.helpers
 import org.jetbrains.amper.frontend.project.AmperFrontendProjectRoot
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
 import org.jetbrains.amper.problems.reporting.noProblemsReported
-import org.jetbrains.amper.test.golden.GoldFileTest
+import org.jetbrains.amper.test.golden.SystemDependentGoldenFormatter
+import org.jetbrains.amper.test.golden.SystemLineSeparatorGoldenFormatter
+import org.jetbrains.amper.test.golden.TemplatingGoldenFormatter
+import org.jetbrains.amper.test.golden.TemplatingGoldenFormatter.Variable
+import org.jetbrains.amper.test.golden.assertContentEqualsGoldenFile
+import org.jetbrains.amper.test.golden.plus
+import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.absolute
-import kotlin.io.path.readText
+import kotlin.io.path.absolutePathString
 
 /**
- * [GoldFileTest] that always has the input file, that is used to read the model.
- * 
- * See [GoldFileTest] for the assertion logic.
+ * Represents a single test (usually a single test method) that always has the input file, that is used to read the
+ * model, and retrieves expected content only from the corresponding golden file.
+ *
+ * Assertion is made by comparing the actual content with the expected one and generating
+ * special `.tmp` file with the actual content in case of mismatch.
+ *
+ * Also, the expected content is normalized first and some placeholders are interpolated.
  */
 abstract class FrontendTest(
-    caseName: String,
-    private val testCase: FrontendTestCaseBase,
-) : GoldFileTest(caseName, testCase.base) {
-    protected open val inputPostfix: String = ".yaml"
-    protected open val inputPath: Path get() = base.resolve(caseName + inputPostfix).absolute()
+    protected val caseName: String,
+    testCase: FrontendTestCaseBase,
+) {
+    /**
+     * Absolute path to the base directory for the golden files.
+     */
+    protected val goldenFilesDir: Path = testCase.base.absolute()
+
+    protected val inputPath: Path get() = goldenFilesDir.resolve("$caseName.yaml").absolute()
 
     protected val problemReporter = CollectingProblemReporter()
 
-    protected val pathResolver = TestFrontendPathResolver()
-
-    protected val buildDir by lazy { testCase.buildDir.absolute() }
-
-    protected val inputFile by lazy { pathResolver.loadVirtualFile(inputPath) }
+    /**
+     * The content provider that strips the expected-diagnostic annotations from the test input files.
+     */
+    protected val contentProvider = testFileContentProvider()
 
     /**
      * Default test project context.
      */
     protected val projectContext = TestProjectContext(
-        projectRoot = AmperFrontendProjectRoot(pathResolver.loadVirtualFile(base)),
-        amperModuleFiles = listOf(inputFile),
-        frontendPathResolver = pathResolver,
+        projectRoot = AmperFrontendProjectRoot(goldenFilesDir),
+        amperModuleFiles = [inputPath],
+        contentProvider = contentProvider,
     )
-    
-    override fun getInputContent() = inputPath.readText()
+
+    protected open val expectPostfix: String = ".result.txt"
+
+    /**
+     * Get the actual content to be tested.
+     */
+    abstract fun getInputContent(): String
+
+    // The gold files are also the input YAML files for the tests, and we want to test our code with real life system
+    // line endings.
+    @OptIn(SystemDependentGoldenFormatter::class)
+    open fun doTest() {
+        assertContentEqualsGoldenFile(
+            goldenFile = goldenFilesDir.resolve(caseName + expectPostfix),
+            actualContent = getInputContent(),
+            goldenFormatter = SystemLineSeparatorGoldenFormatter + TemplatingGoldenFormatter(variables = [
+                Variable(placeholder = "{{ testResources/ }}", value = goldenFilesDir.normalize().absolutePathString() + File.separator),
+            ]),
+        )
+    }
 
     /**
      * Check that there are no reported errors in the [problemReporter].

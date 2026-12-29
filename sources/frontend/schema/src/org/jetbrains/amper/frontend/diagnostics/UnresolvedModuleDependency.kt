@@ -4,15 +4,15 @@
 
 package org.jetbrains.amper.frontend.diagnostics
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.frontend.SchemaBundle
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElement
+import org.jetbrains.amper.frontend.asFileBuildProblemSource
 import org.jetbrains.amper.frontend.schema.InternalDependency
 import org.jetbrains.amper.frontend.types.generated.*
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.annotations.Nls
 import java.nio.file.Path
@@ -23,10 +23,13 @@ class UnresolvedModuleDependency(
     val dependency: InternalDependency,
     val projectRoot: Path,
     val possibleCorrectPath: Path?,
-) : PsiBuildProblem(Level.Error, BuildProblemType.UnresolvedReference) {
+) : BuildProblem {
+    override val level: Level = Level.Error
+    override val type: BuildProblemType = BuildProblemType.UnresolvedReference
 
-    override val element: PsiElement
-        get() = dependency.pathDelegate.extractPsiElement()
+    override val source: FileBuildProblemSource by lazy {
+        dependency.pathDelegate.asFileBuildProblemSource()
+    }
 
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.UnresolvedModuleDependency
 

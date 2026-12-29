@@ -50,13 +50,19 @@ Module ios-app
 │              │         │         │         │         │         ├─── org.jetbrains.compose.ui:ui-geometry:#composeDefaultVersion (*)
 │              │         │         │         │         │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
 │              │         │         │         │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
-│              │         │         │         ├─── org.jetbrains.compose.ui:ui-text:#composeDefaultVersion
-│              │         │         │         │    ╰─── org.jetbrains.compose.ui:ui-text-iosarm64:#composeDefaultVersion
+│              │         │         │         ├─── org.jetbrains.compose.ui:ui-skiko:#composeDefaultVersion
+│              │         │         │         │    ╰─── org.jetbrains.compose.ui:ui-skiko-iosarm64:#composeDefaultVersion
 │              │         │         │         │         ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
-│              │         │         │         │         ├─── org.jetbrains.compose.runtime:runtime-saveable:#composeDefaultVersion (*)
 │              │         │         │         │         ├─── org.jetbrains.compose.ui:ui-graphics:#composeDefaultVersion (*)
-│              │         │         │         │         ├─── org.jetbrains.compose.ui:ui-unit:#composeDefaultVersion (*)
+│              │         │         │         │         ├─── org.jetbrains.compose.ui:ui-text:#composeDefaultVersion
+│              │         │         │         │         │    ╰─── org.jetbrains.compose.ui:ui-text-iosarm64:#composeDefaultVersion
+│              │         │         │         │         │         ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
+│              │         │         │         │         │         ├─── org.jetbrains.compose.runtime:runtime-saveable:#composeDefaultVersion (*)
+│              │         │         │         │         │         ├─── org.jetbrains.compose.ui:ui-graphics:#composeDefaultVersion (*)
+│              │         │         │         │         │         ├─── org.jetbrains.compose.ui:ui-unit:#composeDefaultVersion (*)
+│              │         │         │         │         │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
 │              │         │         │         │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
+│              │         │         │         ├─── org.jetbrains.compose.ui:ui-text:#composeDefaultVersion (*)
 │              │         │         │         ├─── org.jetbrains.compose.ui:ui-unit:#composeDefaultVersion (*)
 │              │         │         │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
 │              │         │         ├─── org.jetbrains.compose.ui:ui-graphics:#composeDefaultVersion (*)
@@ -76,15 +82,32 @@ Module ios-app
 │              ├─── org.jetbrains.compose.foundation:foundation-layout:#composeDefaultVersion (*)
 │              ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
 │              ├─── org.jetbrains.compose.ui:ui:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.ui:ui-skiko:#composeDefaultVersion (*)
 │              ├─── org.jetbrains.compose.ui:ui-text:#composeDefaultVersion (*)
 │              ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
-├─── ios-app:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│         ╰─── org.jetbrains.compose.material3:material3-iosarm64:1.12.0-alpha03
-│              ├─── org.jetbrains.compose.material:material-ripple:1.12.0-beta01
-│              │    ╰─── org.jetbrains.compose.material:material-ripple-iosarm64:1.12.0-beta01
-│              │         ╰─── org.jetbrains.compose.runtime:runtime:1.12.0-beta01 -> #composeDefaultVersion
-│              ╰─── org.jetbrains.compose.runtime:runtime:1.12.0-beta01 -> #composeDefaultVersion
+├─── ios-app:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│         ╰─── org.jetbrains.compose.material3:material3-iosarm64:#composeDefaultVersion
+│              ├─── org.jetbrains.compose.animation:animation-core:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.foundation:foundation-layout:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.material:material-ripple:#composeDefaultVersion
+│              │    ╰─── org.jetbrains.compose.material:material-ripple-iosarm64:#composeDefaultVersion
+│              │         ├─── org.jetbrains.compose.animation:animation:#composeDefaultVersion (*)
+│              │         ├─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
+│              │         ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
+│              │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.material3:material3-ripple:#composeDefaultVersion
+│              │    ╰─── org.jetbrains.compose.material3:material3-ripple-iosarm64:#composeDefaultVersion
+│              │         ├─── org.jetbrains.compose.animation:animation:#composeDefaultVersion (*)
+│              │         ├─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
+│              │         ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
+│              │         ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
+│              ├─── org.jetbrains.compose.ui:ui:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.ui:ui-backhandler:#composeDefaultVersion (*)
+│              ├─── org.jetbrains.compose.ui:ui-text:#composeDefaultVersion (*)
+│              ╰─── org.jetbrains.compose.ui:ui-util:#composeDefaultVersion (*)
 ├─── ios-app:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │         ╰─── org.jetbrains.androidx.navigation:navigation-compose-uikitarm64:2.9.1
@@ -96,26 +119,26 @@ Module ios-app
 │              ╰─── org.jetbrains.compose.runtime:runtime:1.9.1 -> #composeDefaultVersion
 ├─── ios-app:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-├─── ios-app:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+├─── ios-app:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 ├─── ios-app:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 ├─── ios-app:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-├─── ios-app:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+├─── ios-app:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 ├─── ios-app:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 ├─── ios-app:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-├─── ios-app:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+├─── ios-app:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 ├─── ios-app:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 ├─── ios-app:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-├─── ios-app:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+├─── ios-app:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 ├─── ios-app:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 ├─── Module shared
@@ -131,40 +154,40 @@ Module ios-app
 │    │              ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:iosArm64:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    ├─── shared:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    ├─── shared:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    ├─── shared:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:apple:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    ├─── shared:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    ├─── shared:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    ├─── shared:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    ├─── shared:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:common:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    ├─── shared:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    ├─── shared:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    ├─── shared:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    ├─── shared:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:ios:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    ├─── shared:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    ├─── shared:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    ├─── shared:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    ├─── shared:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:native:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    ├─── shared:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    ├─── shared:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    ├─── shared:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    ├─── shared:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    ├─── shared:iosArm64:io.insert-koin:koin-bom:4.2.0-alpha2
@@ -173,40 +196,40 @@ Module ios-app
 │    ├─── Module ui
 │    │    ├─── ui:iosArm64:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── ui:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── ui:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── ui:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── ui:iosArm64:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── ui:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── ui:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── ui:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── ui:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── ui:apple:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── ui:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── ui:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── ui:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── ui:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── ui:common:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── ui:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── ui:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── ui:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── ui:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── ui:ios:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── ui:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── ui:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── ui:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── ui:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── ui:native:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
@@ -249,44 +272,45 @@ Module ios-app
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── fyp:iosArm64:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── fyp:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── fyp:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── fyp:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── fyp:apple:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── fyp:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── fyp:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── fyp:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── fyp:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── fyp:common:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── fyp:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── fyp:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── fyp:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── fyp:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── fyp:ios:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── fyp:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── fyp:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── fyp:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── fyp:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── fyp:native:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── fyp:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── fyp:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── fyp:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── fyp:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── fyp:iosArm64:io.insert-koin:koin-bom:4.2.0-alpha2
 │    │    │    ╰─── io.insert-koin:koin-bom:4.2.0-alpha2 (*)
+│    │    ├─── Module ui (*)
 │    │    ├─── fyp:iosArm64:org.jetbrains.compose.runtime:runtime:#composeDefaultVersion, implicit (because Compose is enabled)
 │    │    │    ╰─── org.jetbrains.compose.runtime:runtime:#composeDefaultVersion
 │    │    ├─── fyp:iosArm64:org.jetbrains.compose.components:components-resources:#composeDefaultVersion, implicit (because Compose is enabled)
@@ -320,83 +344,84 @@ Module ios-app
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── list:iosArm64:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── list:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── list:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── list:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── list:apple:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── list:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── list:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── list:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── list:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── list:common:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── list:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── list:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── list:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── list:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── list:ios:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── list:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── list:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── list:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── list:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── list:native:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    ├─── list:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    ├─── list:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    ├─── list:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    ├─── list:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    ├─── list:iosArm64:io.insert-koin:koin-bom:4.2.0-alpha2
 │    │    │    ╰─── io.insert-koin:koin-bom:4.2.0-alpha2 (*)
+│    │    ├─── Module ui (*)
 │    │    ├─── Module model
 │    │    │    ├─── model:iosArm64:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    │    ├─── model:iosArm64:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    │    ├─── model:iosArm64:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    │    ├─── model:iosArm64:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    │    ├─── model:iosArm64:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    │    ├─── model:apple:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    │    ├─── model:apple:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    │    ├─── model:apple:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    │    ├─── model:apple:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    │    ├─── model:apple:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    │    ├─── model:common:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    │    ├─── model:common:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    │    ├─── model:common:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    │    ├─── model:common:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    │    ├─── model:common:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    │    ├─── model:ios:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    │    ├─── model:ios:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    │    ├─── model:ios:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    │    ├─── model:ios:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    │    ├─── model:ios:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    │    ├─── model:native:io.insert-koin:koin-compose-viewmodel-navigation:unspecified
 │    │    │    │    ╰─── io.insert-koin:koin-compose-viewmodel-navigation:unspecified -> 4.2.0-alpha2 (*)
 │    │    │    ├─── model:native:org.jetbrains.compose.foundation:foundation:#composeDefaultVersion
 │    │    │    │    ╰─── org.jetbrains.compose.foundation:foundation:#composeDefaultVersion (*)
-│    │    │    ├─── model:native:org.jetbrains.compose.material3:material3:1.12.0-alpha03
-│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:1.12.0-alpha03 (*)
+│    │    │    ├─── model:native:org.jetbrains.compose.material3:material3:#composeDefaultVersion
+│    │    │    │    ╰─── org.jetbrains.compose.material3:material3:#composeDefaultVersion (*)
 │    │    │    ├─── model:native:org.jetbrains.androidx.navigation:navigation-compose:2.9.1
 │    │    │    │    ╰─── org.jetbrains.androidx.navigation:navigation-compose:2.9.1 (*)
 │    │    │    ├─── model:iosArm64:io.insert-koin:koin-bom:4.2.0-alpha2

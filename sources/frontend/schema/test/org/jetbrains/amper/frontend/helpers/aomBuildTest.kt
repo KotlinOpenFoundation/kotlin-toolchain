@@ -4,8 +4,8 @@
 
 package org.jetbrains.amper.frontend.helpers
 
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.amper.frontend.aomBuilder.doReadProjectModel
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
 import org.jetbrains.amper.system.info.SystemInfo
 import kotlin.test.assertNotNull
 
@@ -17,7 +17,7 @@ fun FrontendTestCaseBase.aomTest(
     adjustCtx: TestProjectContext.() -> Unit = {},
 ) = BuildAomTestRun(caseName, this, systemInfo, expectedError, printDefaults, adjustCtx).doTest()
 
-open class BuildAomTestRun(
+private class BuildAomTestRun(
     caseName: String,
     testCase: FrontendTestCaseBase,
     private val systemInfo: SystemInfo,
@@ -30,11 +30,13 @@ open class BuildAomTestRun(
         // Read module.
         val fioCtx = projectContext.apply(adjustCtx)
         val module = with(problemReporter) {
-            fioCtx.doReadProjectModel(
-                pluginData = emptyList(),
-                mavenPluginXmls = emptyList(),
-                systemInfo = systemInfo,
-            ).modules.firstOrNull()
+            runBlocking {
+                fioCtx.doReadProjectModel(
+                    pluginData = emptyList(),
+                    mavenPluginXmls = emptyList(),
+                    systemInfo = systemInfo,
+                )
+            }.modules.firstOrNull()
         }
 
         // Check errors' absence.
@@ -55,7 +57,5 @@ open class BuildAomTestRun(
                         .joinToString(prefix = "\n\t", postfix = "\n", separator = "\n\t") { it.message }
                 }"
             )
-            // Check that lazily initialized diagnostic source doesn't produce any error
-            problemReporter.problems.forEach { (it as? PsiBuildProblem)?.source }
         }
 }

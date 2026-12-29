@@ -4,9 +4,9 @@
 
 package org.jetbrains.amper.frontend.tree.reading.maven
 
-import com.intellij.psi.PsiElement
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
@@ -16,7 +16,7 @@ import kotlin.text.split
 
 context(reporter: ProblemReporter)
 internal fun validateAndReportMavenCoordinates(
-    origin: PsiElement,
+    origin: FileBuildProblemSource,
     coordinates: String,
 ): Boolean {
     if (' ' in coordinates) {
@@ -55,7 +55,9 @@ internal fun validateAndReportMavenCoordinates(
             @Suppress("RETURN_VALUE_NOT_USED_COERCION")
             Path(part)
         } catch (e: InvalidPathException) {
-            reporter.reportMessage(MavenCoordinatesShouldBuildValidPath(origin, coordinates, part, e.toString()))
+            reporter.reportMessage(
+                MavenCoordinatesShouldBuildValidPath(origin, coordinates, part, e.toString())
+            )
             reportIfCoordinatesAreGradleLike(origin, coordinates)
             return false
         }
@@ -71,7 +73,7 @@ internal fun validateAndReportMavenCoordinates(
 
 context(reporter: ProblemReporter)
 private fun reportIfCoordinatesAreGradleLike(
-    origin: PsiElement,
+    origin: FileBuildProblemSource,
     coordinates: String,
 ) {
     val probableGradleScope = GradleScope.parseGradleScope(coordinates)
@@ -79,7 +81,7 @@ private fun reportIfCoordinatesAreGradleLike(
         val [gradleScope, trimmedCoordinates] = probableGradleScope
         reporter.reportMessage(
             DependencyCoordinatesInGradleFormat(
-                element = origin,
+                source = origin,
                 coordinates = coordinates,
                 gradleScope = gradleScope,
                 trimmedCoordinates = trimmedCoordinates
@@ -89,11 +91,11 @@ private fun reportIfCoordinatesAreGradleLike(
 }
 
 abstract class MavenCoordinatesParsingProblem(
-    level: Level = Level.Error,
-) : PsiBuildProblem(
-    level = level,
-    type = BuildProblemType.Generic,
-) {
+    override val source: FileBuildProblemSource,
+    override val level: Level = Level.Error,
+) : BuildProblem {
+    override val type: BuildProblemType = BuildProblemType.Generic
+
     abstract val coordinates: String
 
     open val details: @Nls String? get() = null

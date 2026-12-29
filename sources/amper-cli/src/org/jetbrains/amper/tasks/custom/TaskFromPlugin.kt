@@ -9,17 +9,20 @@ import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
 import org.jetbrains.amper.cli.logging.infoNoConsole
 import org.jetbrains.amper.cli.telemetry.setAmperModule
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
 import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
+import org.jetbrains.amper.events.payload.TaskMonikerSpec
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.api.toStableJsonLikeString
 import org.jetbrains.amper.frontend.plugins.GeneratedPathKind
 import org.jetbrains.amper.frontend.plugins.TaskFromPluginDescription
-import org.jetbrains.amper.frontend.plugins.generated.ShadowCompilationArtifactKind
+import org.jetbrains.amper.frontend.plugins.generated.ShadowCompilationArtifact
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.CinteropDefFileArtifact
 import org.jetbrains.amper.tasks.artifacts.JvmResourcesDirArtifact
 import org.jetbrains.amper.tasks.artifacts.KotlinJavaSourceDirArtifact
@@ -39,14 +42,15 @@ import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.reflect.jvm.kotlinFunction
 
-class TaskFromPlugin(
-    override val taskName: TaskName,
+internal class TaskFromPlugin(
     val module: AmperModule,
     val description: TaskFromPluginDescription,
     val buildOutputRoot: AmperBuildOutputRoot,
     val incrementalCache: IncrementalCache,
     val terminal: Terminal,
-) : ArtifactTask {
+    private val compilationResults: Map<ShadowCompilationArtifact, CompilationArtifactDependency>,
+    private val runtimeClasspathDependency: TaskDependency<JvmRuntimeClasspathTask.Result>,
+) : ArtifactTask<EmptyTaskResult> {
 
     class ExternalTaskGeneratedKotlinJavaSourcesArtifact(
         buildOutputRoot: AmperBuildOutputRoot,
@@ -65,6 +69,8 @@ class TaskFromPlugin(
         fragment: Fragment,
         path: Path,
     ) : CinteropDefFileArtifact(buildOutputRoot, fragment, path)
+
+    override val taskName = Name(description)
 
     override val consumes: List<ArtifactSelector<*, *>> = emptyList()
 
@@ -92,30 +98,25 @@ class TaskFromPlugin(
             }
         }
 
+    sealed interface CompilationArtifactDependency {
+        class Classes(val dep: TaskDependency<JvmMergedClassesTask.Result>): CompilationArtifactDependency
+        class Jar(val dep: TaskDependency<JvmClassesJarTask.Result>): CompilationArtifactDependency
+    }
+
+    override val executionPool: ExecutionPool
+        // Better be conservative until we provide a way for the plugin authors to specify this
+        get() = ExecutionPool.CpuIntensive
+
     override fun injectConsumes(artifacts: Map<ArtifactSelector<*, *>, List<Artifact>>) {
         // No need to consume anything, because we match inputs by paths already
     }
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
-        val taskCode = dependenciesResult
-            .filterIsInstance<JvmRuntimeClasspathTask.Result>()
-            .single()
-
-        description.requestedCompilationArtifacts.forEach { request ->
-            when (request.node.kind) {
-                ShadowCompilationArtifactKind.Jar -> {
-                    val result = dependenciesResult.filterIsInstance<JvmClassesJarTask.Result>()
-                        .first { it.module == request.from }
-                    request.node.artifact = result.jarPath
-                }
-                ShadowCompilationArtifactKind.Classes -> {
-                    val result = dependenciesResult.filterIsInstance<JvmMergedClassesTask.Result>()
-                        .first { it.module == request.from }
-                    request.node.artifact = result.path
-                }
+    override suspend fun run(): EmptyTaskResult {
+        compilationResults.forEach { [artifact, dependency] ->
+            when (dependency) {
+                is CompilationArtifactDependency.Classes -> artifact.artifact = dependency.dep.result.path
+                is CompilationArtifactDependency.Jar -> artifact.artifact = dependency.dep.result.jarPath
             }
         }
 
@@ -126,7 +127,7 @@ class TaskFromPlugin(
         if (doNotUseExecutionAvoidance) {
             logger.debug("No outputs declared, not using execution avoidance")
             doExecuteTaskAction(
-                taskRuntimeClasspath = taskCode.jvmRuntimeClasspath,
+                taskRuntimeClasspath = runtimeClasspathDependency.result.jvmRuntimeClasspath,
             )
             return EmptyTaskResult
         }
@@ -138,7 +139,7 @@ class TaskFromPlugin(
                 "arguments" to description.actionArguments.toStableJsonLikeString(),
             ),
             inputFiles = buildList {
-                addAll(taskCode.jvmRuntimeClasspath)
+                addAll(runtimeClasspathDependency.result.jvmRuntimeClasspath)
                 for (input in description.inputs) add(input.path.value)
                 for (resolvedRequest in description.requestedClasspaths) addAll(resolvedRequest.node.resolvedFiles)
                 for (sourcesRequest in description.requestedModuleSources) addAll(sourcesRequest.node.sourceDirectories)
@@ -146,7 +147,7 @@ class TaskFromPlugin(
             },
         ) {
             doExecuteTaskAction(
-                taskRuntimeClasspath = taskCode.jvmRuntimeClasspath,
+                taskRuntimeClasspath = runtimeClasspathDependency.result.jvmRuntimeClasspath,
             )
             IncrementalCache.ExecutionResult(
                 outputFiles = description.outputs.map { it.path.value }
@@ -213,6 +214,15 @@ class TaskFromPlugin(
     private fun tagForLogs(): String = "[${module.userReadableName}][${description.name}@${description.pluginId.value}]"
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(description: TaskFromPluginDescription) : TaskName<EmptyTaskResult>(
+        id = description.backendTaskId,
+        spec = TaskMonikerSpec.FromPlugin(
+            moduleName = description.enabledIn.userReadableName,
+            pluginId = description.pluginId.value,
+            name = description.name,
+        ),
+    )
 }
 
 /**

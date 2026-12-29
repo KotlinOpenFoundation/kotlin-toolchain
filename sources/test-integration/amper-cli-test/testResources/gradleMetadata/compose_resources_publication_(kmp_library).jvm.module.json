@@ -50,21 +50,21 @@
           "group": "org.jetbrains.kotlin",
           "module": "kotlin-stdlib",
           "version": {
-            "requires": "2.4.20"
+            "requires": "2.5.0"
           }
         },
         {
           "group": "org.jetbrains.compose.runtime",
           "module": "runtime",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         },
         {
           "group": "org.jetbrains.compose.components",
           "module": "components-resources",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         }
       ],

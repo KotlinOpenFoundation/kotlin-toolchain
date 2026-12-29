@@ -4,8 +4,6 @@
 
 package org.jetbrains.amper.frontend
 
-import com.intellij.openapi.util.NlsSafe
-import com.intellij.openapi.vfs.VirtualFile
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.frontend.plugins.AmperMavenPluginDescription
 import org.jetbrains.amper.frontend.plugins.CheckFromPlugin
@@ -13,7 +11,9 @@ import org.jetbrains.amper.frontend.plugins.CustomCommandFromPlugin
 import org.jetbrains.amper.frontend.plugins.TaskFromPluginDescription
 import org.jetbrains.amper.frontend.schema.InternalSettings
 import org.jetbrains.amper.frontend.schema.JdkSettings
+import org.jetbrains.amper.frontend.schema.JvmSettings
 import org.jetbrains.amper.frontend.schema.KotlinVersion
+import org.jetbrains.amper.frontend.schema.KtorSettings
 import org.jetbrains.amper.frontend.schema.MavenPluginSettings
 import org.jetbrains.amper.frontend.schema.Module
 import org.jetbrains.amper.frontend.schema.ProductType
@@ -30,12 +30,6 @@ data class AmperModuleFileSource(val buildFile: Path) {
 }
 
 sealed interface ModulePart<SelfT>
-
-data class ModuleTasksPart(
-    val settings: Map<String, TaskSettings>,
-) : ModulePart<ModuleTasksPart> {
-    data class TaskSettings(val dependsOn: List<String>)
-}
 
 enum class Layout {
     /**
@@ -85,7 +79,7 @@ interface AmperModule {
     /**
      * To reference module somehow in output.
      */
-    val userReadableName: @NlsSafe String
+    val userReadableName: String
 
     /**
      * An optional description for this module.
@@ -97,7 +91,7 @@ interface AmperModule {
      * This description is used by the CLI and by IDEs to show information about the module.
      * For libraries, it is also used as a description in published metadata by default.
      */
-    val description: @NlsSafe String?
+    val description: String?
 
     val type: ProductType
 
@@ -106,7 +100,7 @@ interface AmperModule {
     /**
      * The platform aliases defined in this module.
      */
-    val aliases: Map<@NlsSafe String, Set<Platform>>
+    val aliases: Map<String, Set<Platform>>
 
     /**
      * List of all the fragments in the module. Can be empty if no platforms were specified.
@@ -122,7 +116,7 @@ interface AmperModule {
     val usedCatalog: VersionCatalog
 
     @UsedInIdePlugin
-    val usedTemplates: List<VirtualFile>
+    val usedTemplates: List<Path>
 
     val mavenResolveRepositories: List<ResolutionRepository>
 
@@ -249,6 +243,12 @@ fun AmperModule.isArtifactSigningEnabled() = publishingSettings.signArtifacts
 val AmperModule.kotlinVersion: KotlinVersion get() = fragments.first { !it.isTest }.settings.kotlin.version
 
 /**
+ * Returns the JVM settings for this module's production code.
+ */
+// We don't have to go through all fragments, the JvmSettings are platform-agnostic.
+val AmperModule.jvmSettings: JvmSettings get() = fragments.first { !it.isTest }.settings.jvm
+
+/**
  * Returns the JDK settings for this module's production code.
  */
 // We don't have to go through all fragments, the JdkSettings are platform-agnostic.
@@ -259,6 +259,13 @@ val AmperModule.jdkSettings: JdkSettings get() = fragments.first { !it.isTest }.
  */
 // We don't have to go through all fragments, the JdkSettings are platform-agnostic.
 val AmperModule.testJdkSettings: JdkSettings get() = fragments.first { it.isTest }.settings.jvm.jdk
+
+/**
+ * Returns the Ktor settings for this module's production code.
+ */
+// We don't have to go through all fragments because these settings are platform-agnostic.
+// We also don't care about test fragments because the Ktor server is about the main code.
+val AmperModule.ktorSettings: KtorSettings get() = fragments.first { !it.isTest }.settings.ktor
 
 /**
  * Returns the internal settings for this module's production code.

@@ -4,17 +4,17 @@
 
 package org.jetbrains.amper.frontend.diagnostics
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.frontend.SchemaBundle
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.contexts.MinimalModule
 import org.jetbrains.amper.frontend.diagnostics.helpers.visitProperties
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElementOrNull
 import org.jetbrains.amper.frontend.schema.ModuleProduct
 import org.jetbrains.amper.frontend.tree.EnumNode
 import org.jetbrains.amper.frontend.tree.TreeNode
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 
@@ -25,7 +25,7 @@ object ObsoleteLibProductTypeDiagnosticsFactory : TreeDiagnosticFactory {
             if (node.entryName == "lib") {
                 problemReporter.reportMessage(
                     ObsoleteLibProductType(
-                        element = node.trace.extractPsiElementOrNull() ?: return@visitProperties,
+                        source = node.trace.asFileBuildProblemSourceOrNull() ?: return@visitProperties,
                     )
                 )
             }
@@ -34,8 +34,10 @@ object ObsoleteLibProductTypeDiagnosticsFactory : TreeDiagnosticFactory {
 }
 
 class ObsoleteLibProductType(
-    override val element: PsiElement,
-) : PsiBuildProblem(Level.Warning, BuildProblemType.ObsoleteDeclaration) {
+    override val source: FileBuildProblemSource,
+) : BuildProblem {
+    override val level: Level = Level.Warning
+    override val type: BuildProblemType = BuildProblemType.ObsoleteDeclaration
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.ObsoleteLibProductType
     override val message = SchemaBundle.message("obsolete.product.type.lib")
 }

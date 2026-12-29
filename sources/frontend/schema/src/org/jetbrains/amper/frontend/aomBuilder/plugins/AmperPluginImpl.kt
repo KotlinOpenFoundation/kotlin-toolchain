@@ -13,10 +13,10 @@ import org.jetbrains.amper.frontend.aomBuilder.plugins.diagnostics.IsolatedPlugi
 import org.jetbrains.amper.frontend.aomBuilder.plugins.diagnostics.PluginYamlMissing
 import org.jetbrains.amper.frontend.aomBuilder.plugins.diagnostics.diagnosePluginSettingsClass
 import org.jetbrains.amper.frontend.api.isDefault
-import org.jetbrains.amper.frontend.asBuildProblemSource
+import org.jetbrains.amper.frontend.asFileBuildProblemSource
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.catalogs.substituteCatalogDependencies
 import org.jetbrains.amper.frontend.contexts.EmptyContexts
-import org.jetbrains.amper.frontend.messages.extractKeyValuePsiElement
 import org.jetbrains.amper.frontend.plugins.PluginYamlRoot
 import org.jetbrains.amper.frontend.plugins.generated.ShadowCompilationArtifactKind
 import org.jetbrains.amper.frontend.plugins.generated.ShadowResolutionScope
@@ -38,13 +38,13 @@ import org.jetbrains.amper.frontend.tree.mergeTrees
 import org.jetbrains.amper.frontend.tree.put
 import org.jetbrains.amper.frontend.tree.reading.ReferencesParsingMode
 import org.jetbrains.amper.frontend.tree.reading.UnknownPropertiesParsingMode
+import org.jetbrains.amper.frontend.tree.reading.YamlDocumentsCache
 import org.jetbrains.amper.frontend.tree.reading.readTree
 import org.jetbrains.amper.frontend.types.SchemaObjectDeclaration
 import org.jetbrains.amper.frontend.types.SchemaTypingContext
 import org.jetbrains.amper.frontend.types.generated.*
 import org.jetbrains.amper.plugins.schema.model.PluginData
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
-import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.MultipleLocationsBuildProblemSource
 import org.jetbrains.amper.problems.reporting.ProblemReporter
@@ -156,7 +156,7 @@ class AmperPluginImpl(
             .filterNot { it.trace.isDefault }
         if (explicitValues.isNotEmpty()) {
             val source = MultipleLocationsBuildProblemSource(
-                explicitValues.mapNotNull { it.asBuildProblemSource() as? FileBuildProblemSource },
+                explicitValues.mapNotNull { it.asFileBuildProblemSourceOrNull() },
                 groupingMessage = SchemaBundle.message("plugin.unexpected.configuration.when.disabled.grouping"),
             )
             problemReporter.reportBundleError(
@@ -182,17 +182,22 @@ private fun parseAndDiagnosePluginTree(
         if (!pluginFilepath.isRegularFile()) {
             problemReporter.reportMessage(
                 PluginYamlMissing(
-                    element = pluginModule.commonModuleNode.product.typeDelegate.extractKeyValuePsiElement(),
+                    source = pluginModule.commonModuleNode.product.typeDelegate.keyValueTrace.asFileBuildProblemSource(),
                     expectedPluginYamlPath = pluginFilepath,
                 )
             )
             return null
         }
-        projectContext.frontendPathResolver.loadVirtualFile(pluginFilepath)
+        pluginFilepath
     }
 
     val collecting = CollectingProblemReporter()
-    context(collecting + problemReporter, projectContext.frontendPathResolver, projectContext.projectRoot) {
+    context(
+        collecting + problemReporter,
+        projectContext.contentProvider,
+        projectContext.projectRoot,
+        YamlDocumentsCache()
+    ) {
         val tree = readTree(
             file = pluginFile,
             declaration = pluginYamlDeclaration,

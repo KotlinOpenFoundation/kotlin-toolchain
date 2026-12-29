@@ -37,9 +37,10 @@ import org.eclipse.aether.RepositorySystemSession
 import org.eclipse.aether.repository.RemoteRepository
 import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.dependency.resolution.MavenLocalRepository
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.Task
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.isMavenLocal
 import org.jetbrains.amper.frontend.plugins.AmperMavenPluginMojo
@@ -47,7 +48,6 @@ import org.jetbrains.amper.maven.publish.createMavenExecutionRequest
 import org.jetbrains.amper.maven.publish.createRepositorySession
 import org.jetbrains.amper.maven.publish.mavenRepositorySystem
 import org.jetbrains.amper.tasks.TaskOutputRoot
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
 import java.io.File
@@ -65,7 +65,7 @@ typealias MavenPlugin = Plugin
 typealias MojoDesc = AmperMavenPluginMojo
 
 class ExecuteMavenMojoTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     val module: AmperModule,
     val buildOutputRoot: TaskOutputRoot,
     val terminal: Terminal,
@@ -74,14 +74,19 @@ class ExecuteMavenMojoTask(
     val mojo: MojoDesc,
     val mavenProject: MavenProject,
     val configString: String,
-) : Task {
+) : Task<ModelChange> {
     private val pluginCoordinates = "${mavenPlugin.groupId}:${mavenPlugin.artifactId}:${mavenPlugin.version}"
     private val mavenBuildDir get() = Path(mavenProject.build.directory)
 
+    /**
+     * Since the task runs third-party code, it's not known whether it will be CPU- or IO-intensive, so we
+     * conservatively assume it's CPU-intensive.
+     */
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
+
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
+    override suspend fun run(): ModelChange {
         val localRepoPath = MavenLocalRepository.Default.repository
         val repoSession = plexus.createRepositorySession(localRepoPath)
         val request = plexus.mavenRepositorySystem.createMavenExecutionRequest(localRepoPath).apply request@{
@@ -333,6 +338,12 @@ class ExecuteMavenMojoTask(
     }
 
     private fun relativeToBase(relative: String): Path = (module.source.moduleDir / relative).absolute()
+
+    class Name(module: AmperModule, mavenCompatPluginId: String) : ModuleTaskName<ModelChange>(
+        module = module,
+        internalName = mavenCompatPluginId,
+        operationMoniker = "running maven goal `$mavenCompatPluginId`",
+    )
 }
 
 // Slightly modified copy-paste from [DefaultForkConfiguration.interpolateArgLineWithPropertyExpressions()].

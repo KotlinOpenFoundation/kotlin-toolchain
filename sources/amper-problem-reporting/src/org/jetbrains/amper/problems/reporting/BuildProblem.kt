@@ -4,6 +4,7 @@
 
 package org.jetbrains.amper.problems.reporting
 
+import kotlinx.serialization.Serializable
 import org.jetbrains.annotations.Nls
 
 enum class Level {
@@ -103,8 +104,7 @@ interface BuildProblem {
 }
 
 /**
- * Prefer writing strongly typed build problems
- * (see inheritors of [PsiBuildProblem][org.jetbrains.amper.frontend.messages.PsiBuildProblem] for a reference).
+ * Prefer writing strongly typed build problems that implement [BuildProblem] directly.
  * They can incorporate additional properties for the IDE to simplify quick-fixes implementation.
  */
 data class BuildProblemImpl(
@@ -114,11 +114,3 @@ data class BuildProblemImpl(
     override val type: BuildProblemType,
     override val diagnosticId: DiagnosticId,
 ) : BuildProblem
-
-data class LineAndColumn(val line: Int, val column: Int)
-
-/**
- * This range should be interpreted as all the symbols between [start] and [end] inclusive.
- * All the intermediate lines between [start] and [end] are included entirely.
- */
-data class LineAndColumnRange(val start: LineAndColumn, val end: LineAndColumn)

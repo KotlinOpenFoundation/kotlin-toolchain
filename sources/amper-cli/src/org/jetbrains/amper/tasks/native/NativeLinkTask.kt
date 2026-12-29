@@ -9,12 +9,9 @@ import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
 import org.jetbrains.amper.cli.logging.infoNoConsole
 import org.jetbrains.amper.cli.userReadableError
-import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.KotlinCompilationType
 import org.jetbrains.amper.compilation.KotlinUserSettings
 import org.jetbrains.amper.compilation.NativeCompilerCaches
-import org.jetbrains.amper.compilation.downloadCompilerPlugins
-import org.jetbrains.amper.compilation.downloadNativeCompiler
 import org.jetbrains.amper.compilation.kotlinNativeCompilerArgs
 import org.jetbrains.amper.compilation.nativeCompilerCachesFor
 import org.jetbrains.amper.compilation.optimizationEnabled
@@ -23,19 +20,23 @@ import org.jetbrains.amper.compilation.singleLeafFragment
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.dependency.resolution.MavenLocalRepository
 import org.jetbrains.amper.engine.BuildTask
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
-import org.jetbrains.amper.frontend.TaskId
-import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies.Companion.toRepository
+import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.frontend.fragmentsTargeting
 import org.jetbrains.amper.frontend.isDescendantOf
 import org.jetbrains.amper.incrementalcache.IncrementalCache
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
 import org.jetbrains.amper.kotlin.native.KonanDistribution
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.stdlib.io.path.clean
 import org.jetbrains.amper.stdlib.io.path.cleanDirectoryExcept
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
 import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.TaskResult
@@ -45,6 +46,7 @@ import org.jetbrains.amper.tasks.artifacts.Selectors
 import org.jetbrains.amper.tasks.artifacts.api.ArtifactSelector
 import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.identificationPhrase
+import org.jetbrains.amper.tasks.ios.ManageXCodeProjectTask
 import org.jetbrains.amper.tasks.ios.XcodeBuildSettingsResolution
 import org.jetbrains.amper.tasks.ios.productBundleIdentifier
 import org.jetbrains.amper.tasks.native.swiftpm.SwiftPMImportParsedLdCallArtifact
@@ -59,34 +61,34 @@ import kotlin.io.path.pathString
 
 internal class NativeLinkTask(
     override val module: AmperModule,
+    private val moduleDependencies: ModuleDependencies,
     override val platform: Platform,
     private val userCacheRoot: AmperUserCacheRoot,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val tempRoot: AmperProjectTempRoot,
     override val isTest: Boolean,
     override val buildType: BuildType,
     val compilationType: KotlinCompilationType,
-    /**
-     * The name of the task that produces the klib for the sources of this module.
-     */
-    val compileKLibTaskId: TaskId,
-    /**
-     * Task names that produce klibs that need to be exposed as API in the resulting artifact.
-     */
-    val exportedKLibTaskIds: Set<TaskId>,
-    private val kotlinArtifactsDownloader: KotlinArtifactsDownloader =
-        KotlinArtifactsDownloader(userCacheRoot, incrementalCache),
-    private val jdkProvider: JdkProvider,
+    private val compileKLib: TaskDependency<NativeCompileKlibTask.Result>,
+    private val externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+    private val compileDependencies: List<TaskDependency<NativeCompileKlibTask.Result>>,
+    private val exportedDependencies: List<TaskDependency<NativeCompileKlibTask.Result>>,
     private val processRunner: ProcessRunner,
+    private val compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
+    private val nativeCompilerDependency: TaskDependency<ProvideKotlinNativeCompilerTask.Result>,
+    private val xcodeBuildSettingsDependency: TaskDependency<ManageXCodeProjectTask.Result>?,
     private val xcodeBuildSettingsResolution: XcodeBuildSettingsResolution,
-): ArtifactTaskBase(), BuildTask {
+): ArtifactTaskBase<NativeLinkTask.Result>(), BuildTask<NativeLinkTask.Result> {
     init {
         require(platform.isLeaf)
         require(platform.isDescendantOf(Platform.NATIVE))
         require(compilationType != KotlinCompilationType.LIBRARY)
     }
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     /**
      * The directory holding the Kotlin/Native per-file incremental caches for this binary.
@@ -101,10 +103,9 @@ internal class NativeLinkTask(
     private val cinteropKlibs by Selectors.fromModuleWithDependencies(
         type = CinteropKlibsArtifact::class,
         module = module,
+        moduleDependencies = moduleDependencies,
         isTest = isTest,
         platform = platform,
-        userCacheRoot = userCacheRoot,
-        incrementalCache = incrementalCache,
         quantifier = Quantifier.AnyOrNone,
     )
 
@@ -119,7 +120,7 @@ internal class NativeLinkTask(
     }
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): Result {
+    override suspend fun run(): Result {
         val fragments = module.fragments.filter {
             it.platforms.contains(platform) && it.isTest == isTest
         }
@@ -127,17 +128,12 @@ internal class NativeLinkTask(
             error("Zero fragments in module ${module.userReadableName} for platform $platform isTest=$isTest")
         }
 
-        val externalKLibs = dependenciesResult
-            .filterIsInstance<ResolveExternalDependenciesTask.Result>()
-            .flatMap { it.compileClasspath } // runtime dependencies including transitive
+        val externalKLibs = externalDependencies.result.compileClasspath // runtime dependencies including transitive
             .distinct()
             .filterKLibs()
             .toList()
 
-        val includeArtifactDependency = dependenciesResult
-            .filterIsInstance<NativeCompileKlibTask.Result>()
-            .firstOrNull { it.taskId == compileKLibTaskId }
-            ?: error("The result of the klib compilation task (${compileKLibTaskId.value}) was not found")
+        val includeArtifactDependency = compileKLib.result
         val includeArtifact = includeArtifactDependency.compiledKlib
         if (includeArtifact == null && isTest) {
             // We may skip linking for test specifically if there's no compiled code in the fragments.
@@ -148,13 +144,8 @@ internal class NativeLinkTask(
             )
         }
 
-        val compileKLibDependencies = dependenciesResult
-            .filterIsInstance<NativeCompileKlibTask.Result>()
-            .filter { it.taskId != compileKLibTaskId }
-
-        val exportedKLibDependencies = compileKLibDependencies
-            .filter { it.taskId in exportedKLibTaskIds }
-        check(exportedKLibDependencies.size == exportedKLibTaskIds.size)
+        val compileKLibDependencies = compileDependencies.map { it.result }
+        val exportedKLibDependencies = exportedDependencies.map { it.result }
 
         val compiledKLibs = compileKLibDependencies.mapNotNull { it.compiledKlib } +
                 cinteropKlibs.flatMap { it.allKlibs() }
@@ -175,7 +166,7 @@ internal class NativeLinkTask(
 
         val binaryOptions = if (compilationType == KotlinCompilationType.IOS_FRAMEWORK) {
             val appBundleId = xcodeBuildSettingsResolution
-                .getResolver(buildType, dependenciesResult).productBundleIdentifier
+                .getResolver(buildType, xcodeBuildSettingsDependency).productBundleIdentifier
             // Format framework's bundleId based on app's bundleId
             val frameworkBundleId = "$appBundleId.kotlin.framework"
             logger.debug("Using framework bundleId: `$frameworkBundleId`")
@@ -191,7 +182,14 @@ internal class NativeLinkTask(
             if (dependencyCacheRoots.isEmpty()) []
             else dependencyCacheRoots.map { it.pathString } + nativeIcCacheDir.pathString
 
-        val inputFiles = listOfNotNull(includeArtifact, swiftPMImportParsedLdCall?.path) + compiledKLibs
+        val compilerPlugins = compilerPluginsDependency.result.plugins
+
+        val inputFiles = buildList {
+            includeArtifact?.let(::add)
+            swiftPMImportParsedLdCall?.path?.let(::add)
+            addAll(compiledKLibs)
+            for ((classpath) in compilerPlugins) addAll(classpath)
+        }
         val artifact = incrementalCache.execute(
             key = taskName.id.value,
             inputValues = mapOf(
@@ -200,6 +198,7 @@ internal class NativeLinkTask(
                 "task.output.root" to taskOutputRoot.path.pathString,
                 "binary.options" to Json.encodeToString(binaryOptions),
                 "native.caches" to Json.encodeToString(nativeCachePaths),
+                "plugins.config" to Json.encodeToString(compilerPlugins.map { it.config }),
             ),
             inputFiles = inputFiles,
         ) {
@@ -221,11 +220,7 @@ internal class NativeLinkTask(
 
             val artifactPath = taskOutputRoot.path.resolve(compilationType.outputFilename(module, platform, isTest))
 
-            val nativeCompiler = downloadNativeCompiler(kotlinUserSettings.compilerVersion, userCacheRoot, jdkProvider)
-            val compilerPlugins = kotlinArtifactsDownloader.downloadCompilerPlugins(
-                plugins = kotlinUserSettings.compilerPlugins,
-                repositories = module.mavenResolveRepositories.map { it.toRepository() },
-            )
+            val nativeCompiler = nativeCompilerDependency.result.compiler
             val swiftPMLinkerOpts = swiftPMImportParsedLdCall?.parsedLdCall?.ldArgsForExecutable ?: emptyList()
 
             val nativeCaches = nativeCachesFor(
@@ -325,4 +320,26 @@ internal class NativeLinkTask(
     ) : TaskResult
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    sealed class Name(
+        compilation: Compilation,
+        internalName: String,
+        operationMoniker: String,
+    ) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = internalName,
+        operationMoniker = operationMoniker,
+    ) {
+        class Link(compilation: Compilation) : Name(
+            compilation = compilation,
+            internalName = "link",
+            operationMoniker = "linking",
+        )
+
+        class Framework(compilation: Compilation) : Name(
+            compilation = compilation,
+            internalName = "framework",
+            operationMoniker = "linking iOS framework",
+        )
+    }
 }

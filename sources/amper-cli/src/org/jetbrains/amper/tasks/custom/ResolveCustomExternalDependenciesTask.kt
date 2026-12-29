@@ -4,16 +4,16 @@
 
 package org.jetbrains.amper.tasks.custom
 
-import com.intellij.openapi.vfs.VirtualFile
 import io.opentelemetry.api.GlobalOpenTelemetry
 import org.jetbrains.amper.CliReportingMavenResolver
 import org.jetbrains.amper.cli.telemetry.setAmperModule
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
 import org.jetbrains.amper.dependency.resolution.ResolutionScope
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.Task
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.AmperModuleFileSource
 import org.jetbrains.amper.frontend.Artifact
@@ -44,6 +44,7 @@ import org.jetbrains.amper.frontend.schema.ProductType
 import org.jetbrains.amper.frontend.schema.Settings
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.problems.reporting.ProblemReporter
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.toIncrementalCacheResult
@@ -55,14 +56,17 @@ import kotlin.io.path.Path
 import kotlin.io.path.pathString
 
 internal class ResolveCustomExternalDependenciesTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val userCacheRoot: AmperUserCacheRoot,
     private val module: AmperModule,
     private val incrementalCache: IncrementalCache,
     private val resolutionScope: ResolutionScope,
     private val externalDependencies: List<MavenCoordinates>,
     private val localDependencies: List<AmperModule>,
-) : Task {
+) : Task<ResolveCustomExternalDependenciesTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     /**
      * The task supports JVM only resolution.
      * This limitation comes from the plugins subsystem,
@@ -75,9 +79,7 @@ internal class ResolveCustomExternalDependenciesTask(
     private val mavenResolver = CliReportingMavenResolver(userCacheRoot, incrementalCache)
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): Result {
+    override suspend fun run(): Result {
         val dependencyPaths: List<Path> =
             when {
                 externalDependencies.isEmpty() && localDependencies.isEmpty() -> emptyList()
@@ -242,7 +244,7 @@ internal class ResolveCustomExternalDependenciesTask(
             @Deprecated("Old mechanism. Use normal Kotlin API to expose things in the model")
             override val parts: ClassBasedSet<ModulePart<*>> = hostModule.parts
             override val usedCatalog: VersionCatalog = hostModule.usedCatalog
-            override val usedTemplates: List<VirtualFile> = emptyList()
+            override val usedTemplates: List<Path> = emptyList()
             override val tasksFromPlugins: List<TaskFromPluginDescription> = emptyList()
             override val layout: Layout = hostModule.layout
             override val amperMavenPluginsDescriptions: List<AmperMavenPluginDescription> = emptyList()
@@ -292,4 +294,15 @@ internal class ResolveCustomExternalDependenciesTask(
     class Result(
         val resolvedFiles: List<Path>,
     ) : TaskResult
+
+    class Name(
+        module: AmperModule,
+        classpathRequestTaskName: ResolveClasspathRequestTask.Name,
+        request: TaskFromPluginDescription.ClasspathRequest,
+    ) : ModuleTaskName<Result>(
+        module = module,
+        internalName = classpathRequestTaskName.id.value + "*external",
+        operationMoniker = "resolving external dependencies for the " +
+                "`${request.propertyLocation.joinToString(".")}`",
+    )
 }

@@ -7,52 +7,53 @@ package org.jetbrains.amper.tasks.js
 import com.github.ajalt.mordant.terminal.Terminal
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
-import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.KotlinCompilationType
 import org.jetbrains.amper.compilation.KotlinUserSettings
 import org.jetbrains.amper.compilation.ResolvedCompilerPlugin
 import org.jetbrains.amper.compilation.kotlinJsCompilerArgs
-import org.jetbrains.amper.core.AmperUserCacheRoot
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.incrementalcache.IncrementalCache
-import org.jetbrains.amper.jdk.provisioning.JdkProvider
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
+import org.jetbrains.amper.tasks.ProvideEmbeddableKotlinCompilerTask
+import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.SourceRoot
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.web.WebCompileKlibTask
-import org.jetbrains.amper.util.BuildType
 import java.nio.file.Path
 
 internal class JsCompileKlibTask(
     module: AmperModule,
     platform: Platform,
-    userCacheRoot: AmperUserCacheRoot,
     taskOutputRoot: TaskOutputRoot,
     incrementalCache: IncrementalCache,
-    taskName: TaskName,
+    taskName: Name,
     tempRoot: AmperProjectTempRoot,
     isTest: Boolean,
-    jdkProvider: JdkProvider,
     processRunner: ProcessRunner,
-    buildType: BuildType? = null,
-    kotlinArtifactsDownloader: KotlinArtifactsDownloader = KotlinArtifactsDownloader(userCacheRoot, incrementalCache),
     terminal: Terminal,
+    externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+    compileDependencies: List<TaskDependency<Result>>,
+    compilerDependency: TaskDependency<ProvideEmbeddableKotlinCompilerTask.Result>,
+    compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
 ) : WebCompileKlibTask(
     module,
     platform,
-    userCacheRoot,
-    jdkProvider,
     taskOutputRoot,
     incrementalCache,
     taskName,
     tempRoot,
     isTest,
-    buildType,
-    kotlinArtifactsDownloader,
     processRunner,
     terminal,
+    externalDependencies,
+    compileDependencies,
+    compilerDependency,
+    compilerPluginsDependency,
 ) {
     override val expectedPlatform: Platform
         get() = Platform.JS
@@ -67,6 +68,7 @@ internal class JsCompileKlibTask(
         sourceFiles: List<Path>,
         additionalSourceRoots: List<SourceRoot>,
         moduleName: String,
+        klibUniqueName: String,
         compilationType: KotlinCompilationType,
         include: Path?,
     ): List<String> = kotlinJsCompilerArgs(
@@ -82,5 +84,15 @@ internal class JsCompileKlibTask(
         compilationType,
         buildType,
         include,
+        klibUniqueName = klibUniqueName,
+        // Not set for libraries: this name is not qualified with the group, so the output files of libraries with
+        // the same name but different groups could clash when linked into the same application.
+        perModuleOutputName = moduleName.takeIf { needsLinkedExecutable(module, isTest) },
+    )
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "compile",
+        operationMoniker = "compiling",
     )
 }

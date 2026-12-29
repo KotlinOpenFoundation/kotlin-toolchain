@@ -8,10 +8,13 @@ import kotlinx.coroutines.delay
 import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.events.sink.OperationEventSink
 import org.jetbrains.amper.events.sink.operationEventScope
 import org.jetbrains.amper.frontend.Platform
@@ -25,20 +28,27 @@ import kotlin.io.path.Path
 import kotlin.io.path.absolutePathString
 import kotlin.time.Duration.Companion.seconds
 
-class IosPrepareDeviceForRunTask(
-    override val taskName: TaskName,
+class IosPrepareDeviceForRunTask internal constructor(
+    override val taskName: Name,
     private val platform: Platform,
     private val runSettings: MobileRunSettings,
     private val buildType: BuildType,
     private val processRunner: ProcessRunner,
     private val buildSettingsResolution: XcodeBuildSettingsResolution,
-) : Task {
+    private val builtAppDependency: TaskDependency<IosBuildTask.Result>,
+    private val platformDependency: TaskDependency<PrepareIOSPlatformTask.Result>,
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+    private val buildSettingsDependency: TaskDependency<ManageXCodeProjectTask.Result>?,
+) : Task<IosPrepareDeviceForRunTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult = context(
+    override suspend fun run(): Result = context(
         executionContext.eventSink,
-        dependenciesResult.xcodeEnvironment(),
+        xcodeEnvironmentDependency.result.environment,
     ) {
-        val builtApp = dependenciesResult.requireSingleDependency<IosBuildTask.Result>()
+        val builtApp = builtAppDependency.result
 
         if (!platform.isIosSimulator && !checkAppIsSigned(builtApp.appPath)) {
             userReadableError(
@@ -48,17 +58,16 @@ class IosPrepareDeviceForRunTask(
             )
         }
 
-        val destinations = dependenciesResult
-            .requireSingleDependency<PrepareIOSPlatformTask.Result>()
+        val destinations = platformDependency.result
             .destinations
             .filter { it.error == null }  // Filter out unsupported destinations
 
-        val bundleId = buildSettingsResolution.getResolver(buildType, dependenciesResult)
+        val bundleId = buildSettingsResolution.getResolver(buildType, buildSettingsDependency)
             .productBundleIdentifier
 
         val device = if (platform.isIosSimulator) {
             prepareSimulator(
-                settingsResolver = buildSettingsResolution.getResolver(buildType, dependenciesResult),
+                settingsResolver = buildSettingsResolution.getResolver(buildType, buildSettingsDependency),
                 userProvidedDeviceId = runSettings.deviceId?.let(::XcodeDeviceId),
                 processRunner = processRunner,
                 destinations = destinations,
@@ -124,6 +133,12 @@ class IosPrepareDeviceForRunTask(
         val readyDeviceId: XcodeDeviceId,
         val bundleId: String,
     ) : TaskResult
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "prepareIosDevice",
+        operationMoniker = "preparing to run iOS app",
+    )
 }
 
 context(_: OperationEventSink, _: XcodeEnvironment)

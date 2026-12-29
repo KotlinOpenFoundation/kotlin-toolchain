@@ -88,6 +88,7 @@ internal fun runSchemaProcessor(
     }
 
     val results = modules.map { [sourceDir, module] ->
+        @Suppress("DEPRECATION")  // We still need this for 2.4.20 Binary compatibility
         analyze(module) {
             val request = request.requests.first { it.sourceDir == sourceDir }
             val diagnostics = mutableListOf<KotlinSchemaBuildProblem>()

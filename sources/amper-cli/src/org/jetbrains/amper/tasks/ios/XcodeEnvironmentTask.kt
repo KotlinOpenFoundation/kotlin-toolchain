@@ -19,10 +19,11 @@ import com.jetbrains.cidr.xcode.xcspec.XcodeExtensionsManager
 import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.concurrency.AsyncConcurrentMap
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ProjectTaskName
 import org.jetbrains.amper.engine.Task
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
 import org.jetbrains.amper.problems.reporting.BuildProblemImpl
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
@@ -40,38 +41,46 @@ import kotlin.io.path.absolutePathString
 
 internal class XcodeEnvironmentTask(
     private val processRunner: ProcessRunner,
-) : Task {
-    override val taskName get() = TASK_NAME
+) : Task<XcodeEnvironmentTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
+    override val taskName: Name = Name
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult = context(
-        processRunner,
-    ) {
-        val developerDirectory = selectedDeveloperDirectory()
-        val actualVersion = checkXcodeVersion()
-        val environment = XcodeEnvironment(
-            developerDirectory = developerDirectory,
-            version = actualVersion,
-        )
-        context(environment) {
-            checkXcodeLicense()
-            checkFirstLaunch()
-        }
-
-        StandaloneXcodeComponentManager.registerManager(environment.developerDirectory.absolutePathString())
-
-        return Result(environment)
-    }
+    override suspend fun run(): Result =
+        Result(getXcodeEnvironment(processRunner))
 
     class Result(val environment: XcodeEnvironment) : TaskResult
 
-    companion object {
-        val TASK_NAME = TaskName(
-            internalName = "xcodeEnvironment",
-            operationMoniker = "validating Xcode environment",
-        )
-    }
+    object Name : ProjectTaskName<Result>(
+        internalName = "xcodeEnvironment",
+        operationMoniker = "validating Xcode environment",
+    )
 }
+
+private val xcodeEnvironmentCache by lazy { AsyncConcurrentMap<Unit, XcodeEnvironment>(stripeCount = 1) }
+
+/**
+ * Validates and initializes the active Xcode installation once per process, without executing a task graph.
+ * Only successful initialization is cached; failures and cancellation allow a subsequent retry.
+ */
+context(_: ProblemReporter)
+internal suspend fun getXcodeEnvironment(processRunner: ProcessRunner): XcodeEnvironment =
+    xcodeEnvironmentCache.computeIfAbsent(Unit) {
+        context(processRunner) {
+            val environment = XcodeEnvironment(
+                developerDirectory = selectedDeveloperDirectory(),
+                version = checkXcodeVersion(),
+            )
+            context(environment) {
+                checkXcodeLicense()
+                checkFirstLaunch()
+            }
+            StandaloneXcodeComponentManager.registerManager(environment.developerDirectory.absolutePathString())
+            environment
+        }
+    }
 
 private val MinimumSupportedXcodeVersion = ComparableVersion("16.0")
 
@@ -93,9 +102,6 @@ data class XcodeEnvironment(
         environment["DEVELOPER_DIR"] = developerDirectory.absolutePathString()
     }
 }
-
-internal fun List<TaskResult>.xcodeEnvironment(): XcodeEnvironment =
-    requireSingleDependency<XcodeEnvironmentTask.Result>().environment
 
 context(problemReporter: ProblemReporter, processRunner: ProcessRunner)
 private suspend fun selectedDeveloperDirectory(): Path {

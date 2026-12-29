@@ -1,4 +1,4 @@
-site_name: The Kotlin Toolchain
+site_name: Kotlin Toolchain
 site_description: "A unified entry point into Kotlin, with a focus on UX and tooling."
 site_url: https://kotlin-toolchain.org
 site_author: JetBrains Kotlin Toolchain team
@@ -61,6 +61,9 @@ theme:
         name: Switch to system preference
 
 plugins:
+  - mike:
+      # Release builds canonicalize to latest; the publish-docs workflow overrides this to dev for main.
+      canonical_version: !ENV [MKDOCS_CANONICAL_VERSION, latest]
   - macros # for variable substitution in Markdown files
   - git-revision-date-localized: # to have the "last update" date in the footer of each page
       enabled: !ENV [CI, false] # we don't put the whole repo in the docker container locally, so there is no git repo
@@ -124,7 +127,10 @@ nav:
       - 'Multiplatform modules': user-guide/multiplatform.md
       - 'Testing': user-guide/testing.md
       - 'Templates': user-guide/templates.md
-      - 'Publishing': user-guide/publishing.md
+      - 'Publishing':
+          - 'Android application': user-guide/publishing/android-application.md
+          - 'iOS application': user-guide/publishing/ios-application.md
+          - 'Libraries': user-guide/publishing/libraries.md
       - 'Product types':
           - 'Overview': user-guide/product-types/overview.md
           - 'Android application': user-guide/product-types/android-app.md
@@ -138,6 +144,9 @@ nav:
           - 'Kotlin/Wasm WASI application': user-guide/product-types/wasm-wasi-app.md
       - 'Built-in technologies':
           - 'Compose Multiplatform': user-guide/builtin-tech/compose-multiplatform.md
+          - 'Kotlin Symbol Processing (KSP)':
+            - user-guide/builtin-tech/ksp/index.md
+            - 'Configuring Room': user-guide/builtin-tech/ksp/room.md
           - 'Kotlinx Serialization': user-guide/builtin-tech/kotlinx-serialization.md
           - 'Kotlinx RPC': user-guide/builtin-tech/kotlinx-rpc.md
           - 'Ktor': user-guide/builtin-tech/ktor.md
@@ -155,7 +164,6 @@ nav:
       - 'Advanced topics':
           - 'JDK provisioning': user-guide/advanced/jdk-provisioning.md
           - 'Java annotation processing': user-guide/advanced/java-annotation-processing.md
-          - 'Kotlin Symbol Processing (KSP)': user-guide/advanced/ksp.md
           - 'Kotlin compiler plugins': user-guide/advanced/kotlin-compiler-plugins.md
           - 'Native interoperability (cinterop)': user-guide/advanced/native-interop.md
           - 'Maven-like layout': user-guide/advanced/maven-like-layout.md

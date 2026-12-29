@@ -6,7 +6,6 @@ package org.jetbrains.amper.tasks
 
 import io.opentelemetry.api.GlobalOpenTelemetry
 import org.jetbrains.amper.cli.context.ProjectCliContext
-import org.jetbrains.amper.dependency.resolution.ResolutionScope
 import org.jetbrains.amper.engine.TaskGraph
 import org.jetbrains.amper.engine.TaskGraphBuilder
 import org.jetbrains.amper.engine.TaskName
@@ -25,9 +24,12 @@ import org.jetbrains.amper.tasks.ios.XcodeBuildSettingsResolution
 import org.jetbrains.amper.tasks.ios.setupIosTasks
 import org.jetbrains.amper.tasks.java.setupJavaAnnotationProcessingTasks
 import org.jetbrains.amper.tasks.js.setupJsTasks
+import org.jetbrains.amper.tasks.jvm.ProvideJdkTask
+import org.jetbrains.amper.tasks.jvm.ProvideKotlinToolchainsTask
 import org.jetbrains.amper.tasks.jvm.setupJvmTasks
 import org.jetbrains.amper.tasks.ksp.setupKspTasks
 import org.jetbrains.amper.tasks.maven.setupMavenCompatibilityTasks
+import org.jetbrains.amper.tasks.native.ProvideKotlinNativeCompilerTask
 import org.jetbrains.amper.tasks.native.setupNativeTasks
 import org.jetbrains.amper.tasks.native.swiftpm.setupSwiftPMTasks
 import org.jetbrains.amper.tasks.wasm.setupWasmJsTasks
@@ -36,16 +38,7 @@ import org.jetbrains.amper.util.BuildType
 
 data class ModuleSequenceCtx(
     val module: AmperModule,
-    val platform: Platform = Platform.COMMON,
-    val isTest: Boolean = false,
-    val buildType: BuildType = BuildType.Debug,
-)
-
-data class ModuleDependencySequenceCtx(
-    val module: AmperModule,
-    val dependencyReason: ResolutionScope,
-    val dependsOn: AmperModule,
-    // For decomposing declarations.
+    val moduleDependencies: ModuleDependencies,
     val platform: Platform = Platform.COMMON,
     val isTest: Boolean = false,
     val buildType: BuildType = BuildType.Debug,
@@ -58,37 +51,88 @@ class ProjectTasksBuilder(
     val cinteropGenSettings: CinteropGenSettings,
     val includePluginTasks: Boolean,
     val xcodeBuildSettingsResolution: XcodeBuildSettingsResolution,
+    val packageSettings: PackageSettings = PackageSettings(),
+    val publishSettings: PublishSettings = PublishSettings(),
 ) {
     val tasks = TaskGraphBuilder()
 
     fun build(): TaskGraph {
-        val moduleDependenciesMap = with(ModuleDependencies) {
-            val resolutionSettings = AmperResolutionSettings(context.userCacheRoot, context.incrementalCache, GlobalOpenTelemetry.get())
-            model.moduleDependencies(resolutionSettings).associateBy { it.module }
-        }
-
+        setupJdkTasks()
+        setupKotlinCompilerProvisioningTasks()
         setupCommonTasks(moduleDependenciesMap)
-        setupJvmTasks()
+        setupJvmTasks(moduleDependenciesMap)
         setupMavenCompatibilityTasks()
-        setupAndroidTasks()
-        setupNativeTasks()
+        setupAndroidTasks(moduleDependenciesMap)
+        setupNativeTasks(moduleDependenciesMap)
         setupSwiftPMTasks()
         setupWasmJsTasks(moduleDependenciesMap)
         setupWasmWasiTasks()
         setupJsTasks()
-        setupIosTasks()
-        setupKspTasks()
+        setupIosTasks(moduleDependenciesMap)
+        setupKspTasks(moduleDependenciesMap)
         setupJavaAnnotationProcessingTasks()
         setupComposeTasks()
         setupAmperPluginTasks()
-        setupCustomTaskDependencies()
-        setupTasksFromPlugins()
+        setupTasksFromPlugins(moduleDependenciesMap)
         return tasks.build()
+    }
+
+    /**
+     * Registers project-scoped JDK provisioning tasks: one for each distinct JDK settings used across the project.
+     */
+    private fun setupJdkTasks() {
+        allFragments()
+            .map { it.settings.jvm.jdk }
+            .distinctBy { ProvideJdkTask.Name(it).id }
+            .forEach { jdkSettings ->
+                tasks.registerTask {
+                    ProvideJdkTask(jdkSettings = jdkSettings, jdkProvider = context.jdkProvider)
+                }
+            }
+    }
+
+    private fun setupKotlinCompilerProvisioningTasks() {
+        tasks.registerTask {
+            ProvideKotlinCompilerRuntimeTask(context.jdkProvider)
+        }
+        allFragments()
+            .map { it.settings.kotlin.version }
+            .distinct()
+            .forEach { kotlinVersion ->
+                // We don't bother looking at platforms;
+                // some tasks may be unused if there is no matching fragment for this version.
+                tasks.registerTask {
+                    ProvideKotlinNativeCompilerTask(
+                        kotlinVersion = kotlinVersion,
+                        userCacheRoot = context.userCacheRoot,
+                        compilerRuntime = dependOn(ProvideKotlinCompilerRuntimeTask.Name),
+                    )
+                }
+                tasks.registerTask {
+                    ProvideKotlinToolchainsTask(kotlinVersion, context.userCacheRoot, context.incrementalCache)
+                }
+                tasks.registerTask {
+                    ProvideEmbeddableKotlinCompilerTask(
+                        version = kotlinVersion,
+                        userCacheRoot = context.userCacheRoot,
+                        incrementalCache = context.incrementalCache,
+                        compilerRuntime = dependOn(ProvideKotlinCompilerRuntimeTask.Name),
+                    )
+                }
+            }
+    }
+
+    val moduleDependenciesMap by lazy {
+        with(ModuleDependencies) {
+            val resolutionSettings =
+                AmperResolutionSettings(context.userCacheRoot, context.incrementalCache, GlobalOpenTelemetry.get())
+            model.moduleDependencies(resolutionSettings).associateBy { it.module }
+        }
     }
 
     fun allFragments() = model.modules.asSequence().flatMap { it.fragments }
 
-    fun allModules() = model.modules.asSequence().map { ModuleSequenceCtx(it) }
+    fun allModules() = model.modules.asSequence().map { ModuleSequenceCtx(it, moduleDependenciesMap[it]!!) }
 
     fun Sequence<ModuleSequenceCtx>.alsoPlatforms(parent: Platform? = null) = flatMap { ctx ->
         ctx.module.leafPlatforms.filter { parent?.isParentOf(it) ?: true }.map { ctx.copy(platform = it) }
@@ -106,27 +150,6 @@ class ProjectTasksBuilder(
 
     inline fun <T> Sequence<T>.withEach(block: T.() -> Unit) = forEach(block)
 
-    fun Sequence<ModuleSequenceCtx>.selectModuleDependencies(
-        dependencyReason: ResolutionScope,
-    ): Sequence<ModuleDependencySequenceCtx> = flatMap { ctx ->
-        ctx.module.getModuleDependencies(
-            ctx.isTest,
-            ctx.platform,
-            dependencyReason,
-            context.userCacheRoot,
-            context.incrementalCache
-        ).map {
-            ModuleDependencySequenceCtx(
-                module = ctx.module,
-                dependencyReason = dependencyReason,
-                dependsOn = it,
-                platform = ctx.platform,
-                isTest = ctx.isTest,
-                buildType = ctx.buildType,
-            )
-        }
-    }
-
     companion object {
 
         internal val Boolean.testSuffix: String
@@ -137,7 +160,7 @@ class ProjectTasksBuilder(
          * All interaction between tasks should be around passing typed value in TaskResult inheritor,
          * task properties, or module properties
          */
-        fun ProjectCliContext.getTaskOutputPath(taskName: TaskName): TaskOutputRoot =
+        fun ProjectCliContext.getTaskOutputPath(taskName: TaskName<TaskResult>): TaskOutputRoot =
             TaskOutputRoot(path = projectContext.getTaskOutputRoot(taskName.id))
     }
 }

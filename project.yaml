@@ -1,6 +1,6 @@
 modules:
   - build-sources/amper-distribution
-  - build-sources/amper-schema-generator
+  - build-sources/amper-frontend-schema-generator
   - build-sources/binary-compatibility-validator
   - build-sources/detekt
   - build-sources/dokka
@@ -10,6 +10,7 @@ modules:
   - build-sources/protobuf
   - plugin-samples/grpc-hello-world
   - repository-restrictions
+  - sources/amper-app-store-connect
   - sources/amper-build-info
   - sources/amper-cli
   - sources/amper-cli-widgets
@@ -25,6 +26,7 @@ modules:
   - sources/amper-maven-plugins-compatibility
   - sources/amper-maven-publish
   - sources/amper-nodejs-provisioning
+  - sources/amper-old-files-detection
   - sources/amper-pnpm-provisioning
   - sources/amper-problem-reporting
   - sources/amper-project-templates
@@ -35,12 +37,14 @@ modules:
   - sources/amper-telemetry
   - sources/amper-test-events
   - sources/amper-wrapper
+  - sources/analytics/amper-fus-analytics
+  - sources/analytics/amper-fus-metadata-bundler
+  - sources/analytics/amper-fus-schema-generator
   - sources/android-integration/amper-android-gradle-api
   - sources/android-integration/amper-android-gradle-plugin
   - sources/android-integration/amper-android-runner
   - sources/android-integration/amper-android-sdk-provisioning
   - sources/core
-  - sources/core-intellij
   - sources/dependency-resolution
   - sources/extensibility/amper-extensibility-api
   - sources/extensibility/amper-extensibility-schema-model
@@ -49,9 +53,6 @@ modules:
   - sources/extensibility/amper-schema-processor
   - sources/frontend-api
   - sources/frontend/dr
-  - sources/frontend/plain/parserutil-stub
-  - sources/frontend/plain/toml-psi
-  - sources/frontend/plain/yaml-psi
   - sources/frontend/schema
   - sources/java-incremental-compilation/amper-jic-api
   - sources/java-incremental-compilation/amper-jic-runner
@@ -59,9 +60,12 @@ modules:
   - sources/java-incremental-compilation/jvm-inc-builder
   - sources/libraries/agent-detection
   - sources/libraries/android-emulator-manager
+  - sources/libraries/apple-ffm
   - sources/libraries/apple-simulator-manager
   - sources/libraries/async-processes
   - sources/libraries/binary-compatibility-validation
+  - sources/libraries/ci-detection
+  - sources/libraries/command-line-quoting
   - sources/libraries/compose-resources
   - sources/libraries/compress
   - sources/libraries/concurrency
@@ -69,8 +73,10 @@ modules:
   - sources/libraries/gradle-module-metadata
   - sources/libraries/incremental-cache
   - sources/libraries/jetbrains-jdk-list
+  - sources/libraries/jgit-extended
   - sources/libraries/junit-tag-expressions
   - sources/libraries/klibs-io-notifier-client
+  - sources/libraries/kotlin-archive
   - sources/libraries/kotlin-compiler-messages
   - sources/libraries/kotlin-native-rules
   - sources/libraries/kotlin-project-structure-metadata
@@ -85,7 +91,9 @@ modules:
   - sources/libraries/stdlib-extended
   - sources/libraries/system-info
   - sources/libraries/telemetry
+  - sources/libraries/windows-registry
   - sources/libraries/xcode-model-ext
+  - sources/libraries/youtrack-client
   - sources/test-base
   - sources/test-integration/amper-backend-test
   - sources/test-integration/amper-cli-test
@@ -94,7 +102,7 @@ modules:
 
 plugins:
   - //build-sources/amper-distribution
-  - //build-sources/amper-schema-generator
+  - //build-sources/amper-frontend-schema-generator
   - //build-sources/binary-compatibility-validator
   - //build-sources/detekt
   - //build-sources/dokka
@@ -102,3 +110,5 @@ plugins:
   - //build-sources/generate-template-resources
   - //build-sources/project-commands
   - //build-sources/protobuf
+  - //sources/analytics/amper-fus-metadata-bundler
+  - //sources/analytics/amper-fus-schema-generator

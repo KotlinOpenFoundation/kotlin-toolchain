@@ -5,35 +5,39 @@
 package org.jetbrains.amper.tasks.jvm
 
 import org.jetbrains.amper.engine.BuildTask
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.TaskDependency
+import org.jetbrains.amper.engine.TaskGraphExecutionContext
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
+import org.jetbrains.amper.frontend.FileContentProvider
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.findEffectiveJvmMainClass
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.jar.JarConfig
 import org.jetbrains.amper.jar.ZipInput
-import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.amper.tasks.AbstractJarTask
 import org.jetbrains.amper.tasks.ClasspathElementType
 import org.jetbrains.amper.tasks.ClasspathProvider
 import org.jetbrains.amper.tasks.TaskOutputRoot
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.util.BuildType
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.div
 
 /**
- * Creates a jar file containing all the JVM classes produced by task dependencies of type [JvmCompileTask].
+ * Creates a jar file containing all the JVM classes produced by the [compile] task.
  */
 internal class JvmClassesJarTask(
-    override val taskName: TaskName,
+    taskName: Name,
     override val module: AmperModule,
     override val buildType: BuildType? = null,
     override val platform: Platform = Platform.JVM,
     private val taskOutputRoot: TaskOutputRoot,
     incrementalCache: IncrementalCache,
-) : AbstractJarTask(taskName, incrementalCache), BuildTask {
+    private val compile: TaskDependency<JvmCompileTask.Result>,
+) : AbstractJarTask<JvmClassesJarTask.Result>(taskName, incrementalCache), BuildTask<JvmClassesJarTask.Result> {
 
     override val isTest: Boolean
         get() = false
@@ -44,21 +48,14 @@ internal class JvmClassesJarTask(
         }
     }
 
-    context(_: ProblemReporter)
-    override suspend fun assembleInputDirs(dependenciesResult: List<TaskResult>): List<ZipInput> {
-        val compileTaskResults = dependenciesResult.filterIsInstance<JvmCompileTask.Result>()
-        require(compileTaskResults.isNotEmpty()) {
-            "Call Jar task without any compilation dependency"
+    context(_: TaskGraphExecutionContext)
+    override suspend fun assembleInputDirs(): List<ZipInput> =
+        compile.result.classesOutputRoots.map { outputRoot ->
+            // we merge classes from all output roots together,
+            // it is not possible to have Java and Kotlin class files with equal names:
+            // the Kotlin compiler would fail to generate these.
+            ZipInput(path = outputRoot, destPathInArchive = Path("."))
         }
-        return compileTaskResults.flatMap { taskResult ->
-            taskResult.classesOutputRoots.map { outputRoot ->
-                // we merge classes from all output roots together,
-                // it is not possible to have Java and Kotlin class files with equal names:
-                // the Kotlin compiler would fail to generate these.
-                ZipInput(path = outputRoot, destPathInArchive = Path("."))
-            }
-        }
-    }
 
     // TODO add version here?
     override fun outputJarPath(): Path {
@@ -72,10 +69,12 @@ internal class JvmClassesJarTask(
             return null
         }
         // We don't want to fail here, because Android applications don't have a main function and that's normal
-        return module.fragments.filter { it.isTest == isTest }.findEffectiveJvmMainClass()
+        return context(FileContentProvider.FromDisk) {
+            module.fragments.filter { it.isTest == isTest }.findEffectiveJvmMainClass()
+        }
     }
 
-    override fun createResult(jarPath: Path): AbstractJarTask.Result = Result(jarPath, platform, module)
+    override fun createResult(jarPath: Path): Result = Result(jarPath, platform, module)
 
     class Result(
         jarPath: Path,
@@ -87,4 +86,10 @@ internal class JvmClassesJarTask(
         override val classpathElementType: ClasspathElementType
             get() = ClasspathElementType.LocallyCompiledClasses
     }
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "jar",
+        operationMoniker = "writing JAR",
+    )
 }
