@@ -22,33 +22,32 @@ import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.compilation.CompilationUserSettings
 import org.jetbrains.amper.compilation.CompilerBuildProblem
 import org.jetbrains.amper.compilation.JavaUserSettings
-import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.ProblemReportingCompilerMessageRenderer
+import org.jetbrains.amper.compilation.ResolvedCompilerPlugin
 import org.jetbrains.amper.compilation.bta.CombiningKotlinLogger
 import org.jetbrains.amper.compilation.bta.CompilationDetectingBuildMetricsCollector
 import org.jetbrains.amper.compilation.bta.ErrorsCollectorKotlinLogger
 import org.jetbrains.amper.compilation.bta.OpenTelemetryBuildMetricsCollector
 import org.jetbrains.amper.compilation.bta.TerminalPrintingKotlinLogger
 import org.jetbrains.amper.compilation.bta.asKotlinLogger
-import org.jetbrains.amper.compilation.bta.loadMaybeCachedImpl
 import org.jetbrains.amper.compilation.bta.makeClasspathEntrySnapshot
 import org.jetbrains.amper.compilation.bta.metrics.CombiningMetricsCollector
-import org.jetbrains.amper.compilation.downloadCompilerPlugins
 import org.jetbrains.amper.compilation.jvmModuleName
 import org.jetbrains.amper.compilation.kotlinJvmCompilerArgs
 import org.jetbrains.amper.compilation.serializableCompilationSettings
 import org.jetbrains.amper.compilation.singleLeafFragment
 import org.jetbrains.amper.concurrency.mapConcurrently
-import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.engine.BuildTask
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.aomBuilder.javaAnnotationProcessingGeneratedSourcesPath
-import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies.Companion.toRepository
 import org.jetbrains.amper.incrementalcache.CacheHit
 import org.jetbrains.amper.incrementalcache.CacheMiss
 import org.jetbrains.amper.incrementalcache.IncrementalCache
@@ -60,9 +59,11 @@ import org.jetbrains.amper.problems.reporting.plus
 import org.jetbrains.amper.processes.LoggingProcessOutputListener
 import org.jetbrains.amper.processes.output.ProcessOutputMode
 import org.jetbrains.amper.processes.withJavaArgFile
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.tasks.ClasspathElementType
 import org.jetbrains.amper.tasks.ClasspathProvider
 import org.jetbrains.amper.tasks.CommonTaskUtils.userReadableList
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
 import org.jetbrains.amper.tasks.SourceRoot
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
@@ -122,26 +123,32 @@ internal class JvmCompileTask(
     override val module: AmperModule,
     override val isTest: Boolean,
     private val fragments: List<Fragment>,
-    private val userCacheRoot: AmperUserCacheRoot,
     private val projectRoot: AmperProjectRoot,
     private val tempRoot: AmperProjectTempRoot,
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val incrementalCache: IncrementalCache,
-    private val kotlinArtifactsDownloader: KotlinArtifactsDownloader =
-        KotlinArtifactsDownloader(userCacheRoot, incrementalCache),
     private val buildOutputRoot: AmperBuildOutputRoot,
     override val buildType: BuildType? = null,
     override val platform: Platform = Platform.JVM,
     private val processRunner: ProcessRunner,
     private val terminal: Terminal,
     private val openTelemetry: OpenTelemetry,
-) : ArtifactTaskBase(), BuildTask {
+    private val classpathElements: List<TaskDependency<ClasspathProvider>>,
+    private val jdkDependency: TaskDependency<ProvideJdkTask.Result>,
+    private val kotlinToolchainsDependency: TaskDependency<ProvideKotlinToolchainsTask.Result>,
+    private val compilerPluginsDependency: TaskDependency<DownloadCompilerPluginsTask.Result>,
+    private val javaAnnotationProcessorClasspath: TaskDependency<JavaAnnotationProcessorClasspathTask.Result>?,
+    private val mavenPhaseResults: List<TaskDependency<MavenPhaseResult>>,
+) : ArtifactTaskBase<JvmCompileTask.Result>(), BuildTask<JvmCompileTask.Result> {
 
     init {
         require(platform == Platform.JVM || platform == Platform.ANDROID) {
             "Illegal platform for JvmCompileTask: $platform"
         }
     }
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     private val compiledJvmArtifact by CompiledJvmArtifact(
         buildOutputRoot = buildOutputRoot,
@@ -173,19 +180,16 @@ internal class JvmCompileTask(
     private val icSnapshotsDir: Path = buildOutputRoot.path / "ic-cache/classpath-snapshots"
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): Result {
         require(fragments.isNotEmpty()) {
             "fragments list is empty for jvm compile task, module=${module.userReadableName}"
         }
 
         logger.debug("compile ${module.userReadableName} -- ${fragments.userReadableList()}")
 
-        val compileModuleDependencies = dependenciesResult.filterIsInstance<Result>()
-        val javaAnnotationProcessorClasspath = dependenciesResult
-            .filterIsInstance<JavaAnnotationProcessorClasspathTask.Result>()
-            .singleOrNull()
-            ?.processorClasspath
-            ?: emptyList()
+        val classpathElementResults = classpathElements.map { it.result }
+        val compileModuleDependencies = classpathElementResults.filterIsInstance<Result>()
+        val javaAnnotationProcessorClasspath = javaAnnotationProcessorClasspath?.result?.processorClasspath.orEmpty()
 
         val productionJvmCompileResult = if (isTest) {
             compileModuleDependencies.firstOrNull { it.module == module && !it.isTest }
@@ -195,7 +199,7 @@ internal class JvmCompileTask(
         val userSettings = fragments.singleLeafFragment().serializableCompilationSettings()
 
         val localModulesClasspath = compileModuleDependencies.flatMap { it.classesOutputRoots }
-        val otherClasspath = dependenciesResult.filterIsInstance<ClasspathProvider>().flatMap { it.compileClasspath }
+        val otherClasspath = classpathElementResults.flatMap { it.compileClasspath }
         val classpath = localModulesClasspath + otherClasspath
 
         // Collect additional source roots.
@@ -205,9 +209,8 @@ internal class JvmCompileTask(
                 path = artifact.path,
             )
         }
-        val additionalSourceRootsFromMaven = dependenciesResult
-            .filterIsInstance<MavenPhaseResult>()
-            .flatMap { it.sourceRoots }
+        val additionalSourceRootsFromMaven = mavenPhaseResults
+            .flatMap { it.result.sourceRoots }
             .distinctBy { it.path } // Need to remove duplicates, because a same path can be provided by multiple providers.
 
         val additionalSources = additionalArtifactSources + additionalSourceRootsFromMaven
@@ -219,10 +222,13 @@ internal class JvmCompileTask(
             )
         }
 
-        val jdk = dependenciesResult.requireSingleDependency<ProvideJdkTask.Result>().jdk
+        val jdk = jdkDependency.result.jdk
 
         val javaAnnotationProcessorsGeneratedDir =
             fragments.singleLeafFragment().javaAnnotationProcessingGeneratedSourcesPath(buildOutputRoot.path)
+
+        val kotlinToolchainsResult = kotlinToolchainsDependency.result
+        val compilerPlugins = compilerPluginsDependency.result.plugins
 
         val inputValues = mapOf(
             "jdk.version" to jdk.version,
@@ -230,12 +236,20 @@ internal class JvmCompileTask(
             "user.settings" to Json.encodeToString(userSettings),
             "task.output.root" to taskOutputRoot.pathString,
             "target.platforms" to module.leafPlatforms.map { it.name }.sorted().joinToString(),
-            "java.annotation.processor.generated.dir" to javaAnnotationProcessorsGeneratedDir.pathString
+            "java.annotation.processor.generated.dir" to javaAnnotationProcessorsGeneratedDir.pathString,
+            "toolchains.identifiy" to kotlinToolchainsResult.identity,
+            "plugins.config" to Json.encodeToString(compilerPlugins.map { it.config }),
         )
 
         val sources = fragments.flatMap { it.sourceRoots }.map { it.toAbsolutePath() } + additionalSources.map { it.path }
         val resources = fragments.map { it.resourcesPath }.map { it.toAbsolutePath() } + additionalResources.map { it.path }
-        val inputFiles = sources + resources + classpath + javaAnnotationProcessorClasspath
+        val inputFiles = buildList {
+            addAll(sources)
+            addAll(resources)
+            addAll(classpath)
+            addAll(javaAnnotationProcessorClasspath)
+            for ((classpath) in compilerPlugins) addAll(classpath)
+        }
 
         val result = incrementalCache.execute(taskName.id.value, inputValues, inputFiles) {
             javaAnnotationProcessorsGeneratedDir.deleteRecursively()
@@ -279,6 +293,8 @@ internal class JvmCompileTask(
                     sourceDirectories = nonEmptySourceDirs,
                     additionalSources = additionalSources,
                     userSettings = userSettings,
+                    kotlinToolchains = kotlinToolchainsResult.toolchains,
+                    compilerPlugins = compilerPlugins,
                     classpath = classpath,
                     friendPaths = productionJvmCompileResult?.classesOutputRoots.orEmpty(),
                     javaAnnotationProcessorClasspath = javaAnnotationProcessorClasspath,
@@ -353,6 +369,8 @@ internal class JvmCompileTask(
         sourceDirectories: List<Path>,
         additionalSources: List<SourceRoot>,
         userSettings: CompilationUserSettings,
+        kotlinToolchains: KotlinToolchains,
+        compilerPlugins: List<ResolvedCompilerPlugin>,
         classpath: List<Path>,
         friendPaths: List<Path>,
         javaAnnotationProcessorClasspath: List<Path>,
@@ -378,6 +396,8 @@ internal class JvmCompileTask(
 
             val result = compileKotlinSources(
                 userSettings = userSettings,
+                kotlinToolchains = kotlinToolchains,
+                compilerPlugins = compilerPlugins,
                 isMultiplatform = isMultiplatform,
                 classpath = classpath,
                 jdk = jdk,
@@ -410,6 +430,8 @@ internal class JvmCompileTask(
     context(problemReporter: ProblemReporter)
     private suspend fun compileKotlinSources(
         userSettings: CompilationUserSettings,
+        kotlinToolchains: KotlinToolchains,
+        compilerPlugins: List<ResolvedCompilerPlugin>,
         isMultiplatform: Boolean,
         classpath: List<Path>,
         jdk: Jdk,
@@ -419,10 +441,6 @@ internal class JvmCompileTask(
     ): CompilationResult {
         logger.debug("Compiling Kotlin/JVM sources for module '${module.userReadableName}'...")
 
-        val kotlinToolchains = KotlinToolchains.loadMaybeCachedImpl(
-            kotlinVersion = userSettings.kotlin.compilerVersion,
-            downloader = kotlinArtifactsDownloader,
-        )
 
         // TODO should we allow users to choose in-process vs daemon?
         // TODO settings for daemon JVM args?
@@ -442,11 +460,6 @@ internal class JvmCompileTask(
                 add(TerminalPrintingKotlinLogger(terminal, module))
             }
         })
-
-        val compilerPlugins = kotlinArtifactsDownloader.downloadCompilerPlugins(
-            plugins = userSettings.kotlin.compilerPlugins,
-            repositories = module.mavenResolveRepositories.map { it.toRepository() },
-        )
 
         val compilerArgs = kotlinJvmCompilerArgs(
             moduleName = module.jvmModuleName(userSettings.kotlin.compilerVersion, isTest),
@@ -747,6 +760,12 @@ internal class JvmCompileTask(
     }
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "compile",
+        operationMoniker = "compiling",
+    )
 }
 
 private fun buildAnnotationProcessorArgs(

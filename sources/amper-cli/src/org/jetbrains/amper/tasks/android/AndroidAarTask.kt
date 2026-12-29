@@ -7,12 +7,17 @@ package org.jetbrains.amper.tasks.android
 import kotlinx.serialization.json.Json
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
 import org.jetbrains.amper.engine.BuildTask
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.LeafFragment
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.schema.ProductType
+import org.jetbrains.amper.frontend.schema.desugarJdkLibsCoordinates
 import org.jetbrains.amper.frontend.schema.effectiveNamespace
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.jar.ZipInput
@@ -53,13 +58,18 @@ import kotlin.math.absoluteValue
  * **Output**: [ClasspathProvider]
  */
 internal class AndroidAarTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     override val module: AmperModule,
     override val buildType: BuildType,
     private val incrementalCache: IncrementalCache,
     private val taskOutputRoot: TaskOutputRoot,
     private val tempRoot: AmperProjectTempRoot,
-) : BuildTask {
+    private val jar: TaskDependency<JvmClassesJarTask.Result>,
+    private val additionalAssetsProviders: List<TaskDependency<AdditionalAndroidAssetsProvider>>,
+) : BuildTask<AndroidAarTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     override val isTest: Boolean
         get() = false
 
@@ -67,14 +77,13 @@ internal class AndroidAarTask(
         get() = Platform.ANDROID
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
-        val jarResult = dependenciesResult.filterIsInstance<JvmClassesJarTask.Result>().singleOrNull()
-            ?: error("No input classes jar")
+    override suspend fun run(): Result {
+        val jarResult = jar.result
 
         // TODO: Implement picking up actual user-provided assets?
         // Each provider hands over assets that are already merged across the fragments it covers, so refinement is
         // resolved before this point. Providers are independent of each other and cannot override one another.
-        val additionalAssets = dependenciesResult.filterIsInstance<AdditionalAndroidAssetsProvider>()
+        val additionalAssets = additionalAssetsProviders.map { it.result }
 
         val outputAarPath = taskOutputRoot.path / jarResult.jarPath.nameWithoutExtension.plus(".aar")
 
@@ -97,6 +106,7 @@ internal class AndroidAarTask(
         } else {
             androidSettings.effectiveNamespace(module)
         }
+        val desugaring = androidSettings.desugaring
         val inputValues = mapOf(
             "outputPath" to outputAarPath.pathString,
             "requiredPackagingDirs" to Json.encodeToString(
@@ -105,6 +115,7 @@ internal class AndroidAarTask(
             "android.minSdk" to androidSettings.minSdk.toString(),
             "android.targetSdk" to androidSettings.targetSdk.toString(),
             "android.namespace" to namespace,
+            "android.desugaring" to "${desugaring.enabled}:${desugaring.desugarJdkLibsCoordinates}",
         )
         incrementalCache.execute(taskName.id.value, inputValues, inputFiles) {
             outputAarPath.deleteIfExists()
@@ -123,6 +134,26 @@ internal class AndroidAarTask(
                         </manifest>
                     """.trimIndent()
                 )
+                val aarMetadataFile = if (module.type != ProductType.ANDROID_APP && desugaring.enabled) {
+                    // The metadata makes AGP enforce the desugaring requirement in the applications that consume
+                    // this AAR. The properties mirror the ones AGP writes for its own libraries. The AGP floor is
+                    // the oldest version that enforces the desugar_jdk_libs checks (8.3.0); older versions ignore them.
+                    (tempDir / "aar-metadata.properties").apply {
+                        writeText(
+                            """
+                                aarFormatVersion=1.0
+                                aarMetadataVersion=1.0
+                                minCompileSdk=${androidSettings.compileSdk.apiLevel.versionNumber}
+                                minCompileSdkExtension=${androidSettings.compileSdk.sdkExtension ?: 0}
+                                minAndroidGradlePluginVersion=8.3.0
+                                coreLibraryDesugaringEnabled=true
+                                desugarJdkLib=${desugaring.desugarJdkLibsCoordinates}
+                            """.trimIndent()
+                        )
+                    }
+                } else {
+                    null
+                }
                 val assetsDir = Path("assets")
                 outputAarPath.writeZip(
                     inputs = buildList {
@@ -134,6 +165,12 @@ internal class AndroidAarTask(
                             path = manifestStubFile,
                             destPathInArchive = manifestStubFile.fileName,
                         )
+                        aarMetadataFile?.let { file ->
+                            this += ZipInput(
+                                path = file,
+                                destPathInArchive = Path("META-INF/com/android/build/gradle/aar-metadata.properties"),
+                            )
+                        }
                         additionalAssets.forEach { asset ->
                             asset.assetsRoots.forEach { assetsRoot ->
                                 this += ZipInput(
@@ -164,4 +201,10 @@ internal class AndroidAarTask(
         override val classpathElementType: ClasspathElementType
             get() = ClasspathElementType.TransformedDependencies
     }
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "aar",
+        operationMoniker = "writing AAR",
+    )
 }

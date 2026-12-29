@@ -4,8 +4,6 @@
 
 package org.jetbrains.amper.frontend.dr.resolver.diagnostics.reporters
 
-import com.intellij.openapi.vfs.VfsUtilCore
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.dependency.resolution.DependencyNode
 import org.jetbrains.amper.dependency.resolution.Key
@@ -20,9 +18,10 @@ import org.jetbrains.amper.dependency.resolution.version
 import org.jetbrains.amper.frontend.api.BuiltinCatalogTrace
 import org.jetbrains.amper.frontend.api.DefaultTrace
 import org.jetbrains.amper.frontend.api.DerivedValueTrace
-import org.jetbrains.amper.frontend.api.PsiTrace
+import org.jetbrains.amper.frontend.api.FileTrace
 import org.jetbrains.amper.frontend.api.Traceable
 import org.jetbrains.amper.frontend.api.TraceableVersion
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.diagnostics.FrontendDiagnosticId
 import org.jetbrains.amper.frontend.dr.resolver.DirectFragmentDependencyNode
 import org.jetbrains.amper.frontend.dr.resolver.FrontendDrBundle
@@ -31,18 +30,19 @@ import org.jetbrains.amper.frontend.dr.resolver.diagnostics.DrReporterContext
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.mapLevelToSeverity
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.mapSeverityToLevel
 import org.jetbrains.amper.frontend.dr.resolver.fragmentDependencies
-import org.jetbrains.amper.frontend.getLineAndColumnRangeInPsiFile
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElementOrNull
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemImpl
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.GlobalBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.NonIdealDiagnostic
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
-import java.io.File
+import java.nio.file.Path
+import kotlin.io.path.name
 
 object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
     override val level = Level.Error
@@ -88,11 +88,11 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
     ) {
         for (directDependency in node.fragmentDependencies) {
             // for every direct module dependency referencing this dependency node
-            val psiElement = directDependency.notation.coordinates.trace.extractPsiElementOrNull()
+            val dependencySource = directDependency.notation.coordinates.trace.asFileBuildProblemSourceOrNull()
 
-            if (psiElement != null) {
+            if (dependencySource != null) {
                 val alreadyReported = context.cache.computeIfAbsent(alreadyReportedCacheKey) { mutableSetOf() }
-                if (!alreadyReported.add(AlreadyReportedKey(node, psiElement))) continue
+                if (!alreadyReported.add(AlreadyReportedKey(node, dependencySource))) continue
 
                 val isTransitive = node.isTransitiveFor(directDependency)
                 for (message in importantMessages) {
@@ -109,8 +109,8 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
                         directFragmentDependency = directDependency,
                         errorMessage = message,
                         level = msgLevel,
-                        element = psiElement,
-                        versionDefinition = findVersionDefinition(node, directDependency, psiElement),
+                        source = dependencySource,
+                        versionDefinition = findVersionDefinition(node, directDependency, dependencySource.file),
                     )
                     problemReporter.reportMessage(buildProblem)
                 }
@@ -124,12 +124,12 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
      *
      * @param node Dependency node that represents the problematic dependency in the graph
      * @param directDependency Dependency node that references the [node] from the module file
-     * @param dependencyElement PSI element trace of [directDependency]
+     * @param dependencyFile the file where [directDependency] is declared
      */
     private fun findVersionDefinition(
         node: DependencyNode,
         directDependency: DirectFragmentDependencyNode,
-        dependencyElement: PsiElement,
+        dependencyFile: Path,
     ): VersionDefinition? {
         if (node !is MavenDependencyNode) return null
         
@@ -140,18 +140,30 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
 
         val versionTrace = resolvedVersion.trace
 
-        if (versionTrace !is PsiTrace) return null
+        if (versionTrace !is FileTrace) return null
         if (versionTrace == directDependency.notation.trace) return null
 
         if (resolvedVersion.value != node.dependency.version) return null
 
-        val dependencyVirtualFile = dependencyElement.containingFile?.virtualFile ?: return null
-        val versionFile = versionTrace.psiElement.containingFile?.virtualFile ?: return null
+        val versionSource = versionTrace.asFileBuildProblemSourceOrNull() as? FileWithRangeBuildProblemSource
+            ?: return null
+        val relativePath = dependencyFile.relativePathToOrNull(versionSource.file)?.takeIf {
+            dependencyFile != versionSource.file
+        } ?: versionSource.file.name
+        return VersionDefinition(versionSource, relativePath)
+    }
 
-        val relativePath = VfsUtilCore.findRelativePath(dependencyVirtualFile, versionFile, File.separatorChar)?.takeIf {
-            dependencyVirtualFile != versionFile
-        } ?: versionTrace.psiElement.containingFile.name
-        return VersionDefinition(versionTrace.psiElement, relativePath)
+    /**
+     * A path from the parent directory of this file to the [toFile],
+     * or null if the files are located on different roots (e.g., different drives on Windows).
+     */
+    private fun Path.relativePathToOrNull(toFile: Path): String? {
+        val fromDirectory = parent ?: return null
+        return try {
+            fromDirectory.relativize(toFile).toString()
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     private fun Traceable.findTraceableVersion(): TraceableVersion? {
@@ -162,7 +174,7 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
             is DerivedValueTrace -> t.sourceValue.findTraceableVersion()
             is BuiltinCatalogTrace -> t.version
             is DefaultTrace -> null
-            is PsiTrace -> null
+            is FileTrace -> null
         }
     }
 
@@ -172,7 +184,7 @@ object BasicDrDiagnosticsReporter : DrDiagnosticsReporter {
 
 private data class AlreadyReportedKey(
     val node: DependencyNode,
-    val psiElement: PsiElement,
+    val source: FileBuildProblemSource,
 )
 
 class DependencyBuildProblem(
@@ -180,12 +192,13 @@ class DependencyBuildProblem(
     val problematicDependency: DependencyNode,
     val directFragmentDependency: DirectFragmentDependencyNode,
     val errorMessage: Message,
-    level: Level,
-    @field:UsedInIdePlugin
-    override val element: PsiElement,
+    override val level: Level,
+    override val source: FileBuildProblemSource,
     @field:UsedInIdePlugin
     val versionDefinition: VersionDefinition?,
-) : PsiBuildProblem(level, BuildProblemType.Generic) {
+) : BuildProblem {
+    override val type: BuildProblemType = BuildProblemType.Generic
+
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.DependencyResolutionProblem
 
     override val message: @Nls String
@@ -232,12 +245,12 @@ class DependencyBuildProblem(
     private fun getVersionDefinitionMessage(): @Nls String? {
         versionDefinition ?: return null
         val node = problematicDependency as? MavenDependencyNode ?: return null
-        val range = getLineAndColumnRangeInPsiFile(versionDefinition.versionElement)
+        val range = versionDefinition.versionSource.range
 
         return FrontendDrBundle.message(
             "dependency.problem.version.definition",
             node.dependency.version,
-            "${versionDefinition.relativePath}:${range.start.line}:${range.start.column}",
+            "${versionDefinition.relativePath}:${range.start.line + 1}:${range.start.column + 1}",
         )
     }
 }
@@ -245,11 +258,11 @@ class DependencyBuildProblem(
 /**
  * Information about where the version of the dependency is defined.
  *
- * @param versionElement PSI element containing the version definition
- * @param relativePath Relative path from the file containing dependency to the file containing the version definition
+ * @param versionSource the location of the version definition
+ * @param relativePath Relative path from the directory of the file containing the dependency to the file containing the version definition
  * @see BasicDrDiagnosticsReporter.findVersionDefinition
  */
-data class VersionDefinition(val versionElement: PsiElement, val relativePath: String)
+data class VersionDefinition(val versionSource: FileWithRangeBuildProblemSource, val relativePath: String)
 
 /**
  * A platform-specific module of a KMP library is the same library,

@@ -7,23 +7,27 @@ package org.jetbrains.amper.tasks.native.swiftpm
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
 import kotlin.io.path.Path
 import kotlin.io.path.outputStream
 
 class DumpSwiftPMDependencyResolutionTask(
     val module: AmperModule,
-    override val taskName: TaskName,
-) : ArtifactTaskBase() {
+) : ArtifactTaskBase<EmptyTaskResult>() {
+    override val taskName: Name = Name(module)
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     val swiftPMDependenciesArtifact by swiftPMDependenciesArtifact(module)
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): EmptyTaskResult {
         Path(System.getenv("SWIFTPM_RESOLUTION_DUMP_PATH")).outputStream().use {
             @OptIn(ExperimentalSerializationApi::class)
             json.encodeToStream(swiftPMDependenciesArtifact.swiftPMDependencies, it)
@@ -39,4 +43,10 @@ class DumpSwiftPMDependencyResolutionTask(
             allowStructuredMapKeys = true
         }
     }
+
+    class Name(module: AmperModule) : ModuleTaskName<EmptyTaskResult>(
+        module = module,
+        internalName = "dumpSwiftPMDependencyResolution",
+        operationMoniker = "dumping SwiftPM dependency resolution",
+    )
 }

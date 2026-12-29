@@ -10,8 +10,11 @@ import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.concurrency.FileMutexGroup
 import org.jetbrains.amper.concurrency.withDoubleLock
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.incrementalcache.executeForFiles
@@ -22,13 +25,12 @@ import org.jetbrains.amper.processes.runProcess
 import org.jetbrains.amper.swiftpm.swiftPMJson
 import org.jetbrains.amper.tasks.EmptyTaskResult
 import org.jetbrains.amper.tasks.TaskOutputRoot
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
 import org.jetbrains.amper.tasks.artifacts.api.Artifact
 import org.jetbrains.amper.tasks.artifacts.api.ArtifactSelector
 import org.jetbrains.amper.tasks.artifacts.api.ArtifactType
 import org.jetbrains.amper.tasks.artifacts.api.Quantifier
-import org.jetbrains.amper.tasks.ios.xcodeEnvironment
+import org.jetbrains.amper.tasks.ios.XcodeEnvironmentTask
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
 import org.slf4j.LoggerFactory
@@ -53,13 +55,18 @@ fun internalFetchedPackage(module: AmperModule) = ArtifactSelector(
     quantifier = Quantifier.Single,
 )
 
-class FetchPackageTask(
+class FetchPackageTask internal constructor(
     val module: AmperModule,
     taskOutputRoot: TaskOutputRoot,
     private val userCacheRoot: AmperUserCacheRoot,
     private val incrementalCache: IncrementalCache,
-    override val taskName: TaskName,
-) : ArtifactTaskBase() {
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+) : ArtifactTaskBase<EmptyTaskResult>() {
+    override val taskName: Name = Name(module)
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     private val generatedPackage by generatedPackage<InternalSwiftPMImportPackage>(module)
     private val swiftPMDependenciesArtifact by swiftPMDependenciesArtifact(module)
 
@@ -69,7 +76,7 @@ class FetchPackageTask(
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): EmptyTaskResult {
         val syntheticImportProjectRoot = generatedPackage.path
         if (!syntheticImportProjectRoot.exists()) {
             produces.single().path.deleteRecursively()
@@ -94,7 +101,7 @@ class FetchPackageTask(
                 fetchPackage(
                     syntheticImportProjectRoot = syntheticImportProjectRoot,
                     swiftPMDependenciesCheckout = swiftPMDependenciesCheckout,
-                    xcodeVersion = dependenciesResult.xcodeEnvironment().version,
+                    xcodeVersion = xcodeEnvironmentDependency.result.environment.version,
                 )
                 val lockFile = syntheticImportProjectRoot.resolve("Package.resolved")
                 listOfNotNull(
@@ -180,6 +187,12 @@ class FetchPackageTask(
     }
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(module: AmperModule) : ModuleTaskName<EmptyTaskResult>(
+        module = module,
+        internalName = "fetchPackage",
+        operationMoniker = "fetching SwiftPM dependencies",
+    )
 }
 
 /**

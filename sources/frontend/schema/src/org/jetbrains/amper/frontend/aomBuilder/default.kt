@@ -4,8 +4,6 @@
 
 package org.jetbrains.amper.frontend.aomBuilder
 
-import com.intellij.openapi.util.NlsSafe
-import com.intellij.openapi.vfs.VirtualFile
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.AmperModuleFileSource
 import org.jetbrains.amper.frontend.AmperPlugin
@@ -38,7 +36,7 @@ import kotlin.io.path.pathString
 data class DefaultModel(
     override val projectRoot: Path,
     override val modules: List<AmperModule>,
-    override val unreadableModuleFiles: Set<VirtualFile>,
+    override val unreadableModuleFiles: Set<Path>,
     override val amperPlugins: List<AmperPlugin>,
 ) : Model {
     private val moduleByName by lazy {
@@ -49,11 +47,11 @@ data class DefaultModel(
 }
 
 internal open class DefaultModule(
-    override val userReadableName: @NlsSafe String,
+    override val userReadableName: String,
     override val source: AmperModuleFileSource,
-    override val aliases: Map<@NlsSafe String, Set<Platform>>,
+    override val aliases: Map<String, Set<Platform>>,
     override val usedCatalog: VersionCatalog,
-    override val usedTemplates: List<VirtualFile>,
+    override val usedTemplates: List<Path>,
     override var mavenResolveRepositories: List<ResolutionRepository>,
     override val mavenPublishRepositories: List<PublicationRepository>,
     @Deprecated("Old mechanism. Use normal Kotlin API to expose things in the model")
@@ -82,7 +80,7 @@ internal open class DefaultModule(
             AmperLayout.MAVEN_LIKE -> Layout.MAVEN_LIKE
         }
 
-    override val description: @NlsSafe String?
+    override val description: String?
         get() = commonModuleNode.description
 }
 

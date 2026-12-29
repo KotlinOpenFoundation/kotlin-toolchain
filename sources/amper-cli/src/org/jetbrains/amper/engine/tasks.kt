@@ -8,15 +8,42 @@ package org.jetbrains.amper.engine
 
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
+import org.jetbrains.amper.tasks.PackageTaskResult
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.util.BuildType
+import java.nio.file.Path
+import kotlin.io.path.extension
 
-interface Task {
+interface Task<out R : TaskResult> {
 
-    val taskName: TaskName
+    val taskName: TaskName<R>
+
+    val executionPool: ExecutionPool
 
     context(executionContext: TaskGraphExecutionContext)
-    suspend fun run(dependenciesResult: List<TaskResult>): TaskResult
+    suspend fun run(): R
+}
+
+/**
+ * Characterizes a task in terms of the kind of work it (possibly) does.
+ *
+ * If a task does CPU-intensive work, use [CpuIntensive], if it's IO-intensive work, use [IoIntensive].
+ *
+ * If it's mixed, then it's generally advised to factor out the IO-intensive parts into a separate task.
+ * If it's mixed and can't be refactored or unknown (when execute external user code) - use [CpuIntensive] because it's
+ * more conservative.
+ */
+enum class ExecutionPool {
+    /**
+     * A task in this pool does CPU intensive work, e.g., compilation, linking, computation, etc.
+     */
+    CpuIntensive,
+
+    /**
+     * A task in this pool does IO-intensive work, e.g., downloading, uploading, copying
+     * (with some light occasional processing).
+     */
+    IoIntensive,
 }
 
 interface MaybeBuildTypeAware {
@@ -37,26 +64,40 @@ interface PlatformAware : MaybePlatformAware {
     override val platform: Platform
 }
 
-interface RunTask : Task, MaybeBuildTypeAware, PlatformAware {
+interface RunTask<out R : TaskResult> : Task<R>, MaybeBuildTypeAware, PlatformAware {
     override val platform: Platform
     val module: AmperModule
+
+    /**
+     * Doesn't really matter for a "run" task.
+     */
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 }
 
-interface PackageTask : Task, MaybeBuildTypeAware, MaybePlatformAware {
-    enum class Format(val value: String) {
-        Jar("jar"),
-        ExecutableJar("executable-jar"),
-        Aab("aab"),
-        MavenCentralBundle("maven-central-bundle"),
-        Ipa("ipa"),
-        // TODO DistZip("dist-zip"),
+interface PackageTask<out R : TaskResult> : Task<R>, MaybeBuildTypeAware, MaybePlatformAware {
+    /**
+     * [value] is the name of the format in the CLI, and [fileExtension] is the extension (without the leading
+     * dot) of the package files that the format produces.
+     *
+     * [fileExtension] is used to tell the packages apart from the other artifacts that the underlying build
+     * tooling may produce alongside them (e.g. a newer version of the Android Gradle Plugin).
+     */
+    enum class Format(val value: String, val fileExtension: String) {
+        Jar("jar", "jar"),
+        ExecutableJar("executable-jar", "jar"),
+        Aab("aab", "aab"),
+        MavenCentralBundle("maven-central-bundle", "zip"),
+        Ipa("ipa", "ipa"),
+        // TODO DistZip("dist-zip", "zip"),
     }
 
     val format: Format
     val module: AmperModule
+
 }
 
-interface PublishTask : Task {
+interface PublishTask<out R : TaskResult> : Task<R> {
     val module: AmperModule
     val targetRepositoryId: String
 
@@ -69,15 +110,21 @@ interface PublishTask : Task {
     val publishesToLocalRepository: Boolean
 }
 
-interface TestTask : Task, MaybeBuildTypeAware, PlatformAware {
+interface TestTask<out R : TaskResult> : Task<R>, MaybeBuildTypeAware, PlatformAware {
     override val platform: Platform
     val module: AmperModule
+
+    /**
+     * We treat tests as cpu intensive conservatively.
+     */
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 }
 
 /**
  * A task attached to the 'build' command.
  */
-interface BuildTask : Task, MaybeBuildTypeAware, PlatformAware {
+interface BuildTask<out R : TaskResult> : Task<R>, MaybeBuildTypeAware, PlatformAware {
     val module: AmperModule
     val isTest: Boolean
     override val platform: Platform
@@ -91,10 +138,12 @@ interface BuildTask : Task, MaybeBuildTypeAware, PlatformAware {
  *
  * @see org.jetbrains.amper.cli.AmperBackend.generateKlibsForIde
  */
-interface GenerateKlibsForIdeTask : Task
+interface GenerateKlibsForIdeTask<out R : TaskResult> : Task<R>
 
 /**
- * Find a task dependency with a specified type.
+ * The paths of the packages of the [format] produced by the packaging task that returned this result.
+ *
+ * The other artifacts that the underlying build tooling may produce alongside the packages are not included.
  */
-inline fun <reified T : TaskResult> List<TaskResult>.requireSingleDependency() =
-    filterIsInstance<T>().firstOrNull() ?: error("Expected to have single \"${T::class.simpleName}\" as a dependency")
+internal fun TaskResult?.packagePathsOf(format: PackageTask.Format): List<Path> =
+    (this as? PackageTaskResult)?.packagePaths.orEmpty().filter { it.extension == format.fileExtension }

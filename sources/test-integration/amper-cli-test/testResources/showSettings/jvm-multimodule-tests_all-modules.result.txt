@@ -5,12 +5,12 @@ settings@jvm:
     enabled: false  # default
     experimental:
       hotReload:
-        version: 1.2.0  # default
+        version: 1.3.0  # default
     resources:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -43,13 +43,13 @@ settings@jvm:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs: null  # default
     ksp:
       processorOptions: {}  # default
       processors: []  # default
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -71,14 +71,18 @@ settings@jvm:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -119,12 +123,12 @@ settings@jvm:
     enabled: false  # default
     experimental:
       hotReload:
-        version: 1.2.0  # default
+        version: 1.3.0  # default
     resources:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -157,13 +161,13 @@ settings@jvm:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs: null  # default
     ksp:
       processorOptions: {}  # default
       processors: []  # default
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -185,14 +189,18 @@ settings@jvm:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default

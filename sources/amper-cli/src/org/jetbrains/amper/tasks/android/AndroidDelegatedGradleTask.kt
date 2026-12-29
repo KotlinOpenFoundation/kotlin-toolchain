@@ -13,16 +13,19 @@ import org.jetbrains.amper.cli.context.AmperProjectRoot
 import org.jetbrains.amper.cli.lazyload.ExtraClasspath
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.dependency.resolution.MavenLocalRepository
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
 import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.events.sink.operationEventScope
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.api.toStableJsonLikeString
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.processes.GradleDaemonShutdownHook
+import org.jetbrains.amper.tasks.ClasspathProvider
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.jvm.JvmRuntimeClasspathTask
@@ -41,7 +44,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.pathString
 
-abstract class AndroidDelegatedGradleTask(
+internal abstract class AndroidDelegatedGradleTask<R : TaskResult>(
     private val module: AmperModule,
     private val buildType: BuildType,
     private val incrementalCache: IncrementalCache,
@@ -51,12 +54,26 @@ abstract class AndroidDelegatedGradleTask(
     private val userCacheRoot: AmperUserCacheRoot,
     private val taskOutputPath: TaskOutputRoot,
     private val buildLogsRoot: AmperBuildLogsRoot,
-    override val taskName: TaskName,
-) : Task {
+    override val taskName: TaskName<R>,
+    private val jdkDependency: TaskDependency<ProvideJdkTask.Result>,
+    private val gradleDistributionDependency: TaskDependency<InstallGradleDistributionTask.Result>,
+    private val classpath: Classpath,
+) : Task<R> {
+    // Helper sealed class that describes a way this task can receive classpath.
+    sealed interface Classpath {
+        class ViaProviders(val classpathElements: List<TaskDependency<ClasspathProvider>>): Classpath
+        class ViaRuntimeClasspath(val runtimeClasspath: TaskDependency<JvmRuntimeClasspathTask.Result>): Classpath
+    }
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
-        val runtimeClasspath = runtimeClasspath(dependenciesResult)
+    override suspend fun run(): R {
+        val runtimeClasspath = when (classpath) {
+            is Classpath.ViaProviders -> classpath.classpathElements.flatMap { it.result.runtimeClasspath }
+            is Classpath.ViaRuntimeClasspath -> classpath.runtimeClasspath.result.jvmRuntimeClasspath
+        }
 
         val moduleGradlePath = module.gradlePath(projectRoot)
         val androidModuleData = AndroidModuleData(
@@ -81,13 +98,15 @@ abstract class AndroidDelegatedGradleTask(
             if (servicesJsonPath.exists()) servicesJsonPath else null
         }
 
-        val jdk = dependenciesResult.requireSingleDependency<ProvideJdkTask.Result>().jdk
+        val jdk = jdkDependency.result.jdk
+        val gradleHome = gradleDistributionDependency.result.gradleHome
 
         val executionResult = incrementalCache.execute(
             key = taskName.id.value,
             inputValues = mapOf(
                 "jdk.version" to jdk.version,
                 "jdk.home" to jdk.homeDir.pathString,
+                "gradle.home" to gradleHome.pathString,
                 "androidConfig" to fragments.joinToString { it.settings.android.toStableJsonLikeString() },
             ),
             inputFiles = runtimeClasspath + additionalInputFiles + listOfNotNull(googleServicesJson),
@@ -119,6 +138,7 @@ abstract class AndroidDelegatedGradleTask(
                         gradleLogStdoutPath = gradleLogStdoutPath,
                         gradleLogStderrPath = gradleLogStderrPath,
                         jdkDir = jdk.homeDir,
+                        gradleInstallation = gradleHome,
                         gradlePluginJars = ExtraClasspath.ANDROID_INTEGRATION_GRADLE_PLUGIN.findJarsInDistribution(),
                         eventHandler = { it.handle(gradleLogStdoutPath, gradleLogStderrPath) },
                     )
@@ -147,14 +167,11 @@ abstract class AndroidDelegatedGradleTask(
 
     protected open val additionalInputFiles: List<Path> = emptyList()
     protected open fun outputFilterPredicate(path: Path): Boolean = true
-    protected open fun result(artifacts: List<Path>): TaskResult = Result(artifacts)
-    protected open fun runtimeClasspath(dependenciesResult: List<TaskResult>): List<Path> {
-        val runtimeClasspathTaskResult =
-            dependenciesResult.filterIsInstance<JvmRuntimeClasspathTask.Result>().singleOrNull()
-                ?: error("${JvmRuntimeClasspathTask::class.simpleName} result is not found in dependencies of $taskName")
-        val runtimeClasspath = runtimeClasspathTaskResult.jvmRuntimeClasspath
-        return runtimeClasspath
-    }
+
+    /**
+     * Creates the task result from the produced [artifacts].
+     */
+    protected abstract fun result(artifacts: List<Path>): R
 
     /**
      * The identity to hand this classpath element over to Gradle with (see [ResolvedDependency.id]): its path

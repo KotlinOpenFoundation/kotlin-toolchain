@@ -25,10 +25,8 @@ repositories:
     url: https://repo.gradle.org/gradle/libs-releases
   - id: teamcity-repository
     url: https://cache-redirector.jetbrains.com/download.jetbrains.com/teamcity-repository
-  - id: amper-compose-hot-reload
-    url: https://packages.jetbrains.team/maven/p/amper/compose-hot-reload
   - id: product-analytics
-    url: https://packages.jetbrains.team/maven/p/apl/product-analytics-platform-public
+    url: https://cache-redirector.jetbrains.com/packages.jetbrains.team/maven/p/apl/product-analytics-platform-public
 
 settings:
   publishing:
@@ -37,7 +35,7 @@ settings:
     publishSources: true
 
   kotlin:
-    version: 2.4.0
+    version: 2.4.21
     progressiveMode: true
     freeCompilerArgs:
       - -Wextra

@@ -12,21 +12,26 @@ import com.google.devrel.gmscore.tools.apk.arsc.ResourceTableChunk
 import org.gradle.tooling.internal.consumer.ConnectorServices
 import org.jetbrains.amper.cli.test.CliTestBase
 import org.jetbrains.amper.cli.test.utils.assertStderrContains
+import org.jetbrains.amper.cli.test.utils.assertStderrDoesNotContain
 import org.jetbrains.amper.cli.test.utils.assertStdoutContains
 import org.jetbrains.amper.cli.test.utils.getTaskOutputPath
 import org.jetbrains.amper.cli.test.utils.runSlowTest
 import org.jetbrains.amper.core.extract.extractFileToLocation
+import org.jetbrains.amper.frontend.schema.DefaultVersions
+import org.jetbrains.amper.jar.useZipEntryStream
+import org.jetbrains.amper.jar.useZipFile
 import org.jetbrains.amper.test.AmperCliResult
 import org.jetbrains.amper.test.Dirs
+import org.jetbrains.amper.test.TempDirExtension
 import org.jetbrains.amper.test.android.AndroidTools
 import org.jetbrains.amper.test.processes.checkExitCodeIsZero
 import org.jf.dexlib2.DexFileFactory
 import org.jf.dexlib2.Opcodes
 import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import java.nio.file.Path
-import java.util.zip.ZipFile
 import kotlin.io.path.PathWalkOption
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.copyTo
@@ -49,6 +54,11 @@ import kotlin.test.fail
 
 @Tag("cli-test-group-android")
 class AndroidProjectsTest : CliTestBase() {
+
+    @RegisterExtension
+    val tempDirExt = TempDirExtension()
+    val tempDir: Path
+        get() = tempDirExt.path
 
     @Test
     fun `simple tests debug`() = runSlowTest {
@@ -106,6 +116,56 @@ class AndroidProjectsTest : CliTestBase() {
         assertClassContainsInApk("Lcom/netease/nrtc/engine/rawapi/RtcConfig;", apkPath)
     }
 
+    /**
+     * The project enables core library desugaring and depends on play-services-nearby, whose AAR metadata requires
+     * desugaring, so the build fails unless the setting reaches the delegated AGP build (KTC-6110).
+     */
+    @Test
+    fun `desugared classes are packaged into the apk`() = runSlowTest {
+        val taskName = ":desugaring:buildAndroidDebug"
+        val result = runCli(
+            projectDir = testProject("android/desugaring"),
+            "task", taskName,
+            configureAndroidHome = true,
+        )
+        val apkPath = result.getArtifactPath(taskName)
+        // java.time references are rewritten by D8 to the j$/time classes of the desugared library,
+        // which AGP packages as a separate dex only when desugaring is enabled.
+        assertClassContainsInApk("Lj\$/time/LocalDate;", apkPath)
+    }
+
+    /**
+     * The library requires core library desugaring, which must be recorded in its AAR metadata, so AGP rejects
+     * applications that consume the library without enabling desugaring themselves.
+     */
+    @Test
+    fun `library desugaring requirement is propagated to the app`() = runSlowTest {
+        val taskName = ":app:buildAndroidDebug"
+        val failedResult = runCli(
+            projectDir = testProject("android/desugaring-library"),
+            "task", taskName,
+            configureAndroidHome = true,
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+        failedResult.assertStderrContains("requires core library desugaring to be enabled")
+
+        val appModuleYaml = failedResult.projectDir / "app" / "module.yaml"
+        appModuleYaml.writeText(
+            appModuleYaml.readText().replace(
+                "applicationId: com.jetbrains.sample.app",
+                "applicationId: com.jetbrains.sample.app\n    desugaring: enabled",
+            )
+        )
+
+        val result = runCli(
+            projectDir = failedResult.projectDir,
+            "task", taskName,
+            configureAndroidHome = true,
+        )
+        assertClassContainsInApk("Lj\$/time/LocalDate;", result.getArtifactPath(taskName))
+    }
+
     @Test
     fun `appcompat compiles successfully and contains dependencies`() = runSlowTest {
         val taskName = ":appcompat:buildAndroidDebug"
@@ -147,31 +207,68 @@ class AndroidProjectsTest : CliTestBase() {
             assertEmptyStdErr = false,
         )
 
-        if ("preview" in result.stderr) {
-            // As we fetch the latest cmdline-tools, we might get preview license for it.
-            val expectedError = unacceptedLicenseMessage(
-                mapOf(
-                    "android-sdk-license" to ["build-tools;37.0.0", "platform-tools", "platforms;android-37.0"],
-                    "android-sdk-preview-license" to ["cmdline-tools;latest"]
-                )
-            )
-            result.assertStderrContains(expectedError)
-        } else {
-            val expectedError = unacceptedLicenseMessage(
-                mapOf("android-sdk-license" to ["build-tools;37.0.0", "cmdline-tools;latest", "platform-tools", "platforms;android-37.0"])
-            )
-            result.assertStderrContains(expectedError)
-        }
+        val match = result.assertStderrContains(unacceptedLicensesErrorMessage)
+        val unacceptedLicenses = unacceptedLicenseLine.findAll(match.value)
+            .flatMap { match ->
+                val licenseName = match.groups["licenseName"]!!.value
+                match.groups["packages"]!!.value.split(", ").map {
+                    UnacceptedLicense(licenseName, it)
+                }
+            }
+            .toList()
+
+        // There could also be "android-sdk-preview-license" sometimes if some components become preview,
+        // This is why we don't check too strictly here.
+        assertContains(unacceptedLicenses.map { it.licenseName }, "android-sdk-license")
+
+        val expectedComponents = [
+            "build-tools;37.0.0",
+            "cmdline-tools;latest",
+            "platform-tools",
+            "platforms;android-37.2",
+        ]
+        assertEquals(unacceptedLicenses.map { it.requiredBy }.sorted(), expectedComponents)
     }
 
-    private fun unacceptedLicenseMessage(licenseMap: Map<String, List<String>>) = buildString {
-        appendLine("ERROR: Some licenses have not been accepted in the Android SDK:")
-        for ([licenseKey, packages] in licenseMap) {
-            appendLine(" • $licenseKey (required by: $packages)")
+    @Test
+    fun `should fail with a user-readable error when ANDROID_HOME cannot be created`() = runSlowTest {
+        val regularFile = (tempDir / "file-instead-of-dir").also {
+            it.writeText("this is a file, not a directory")
         }
-        appendLine()
-        append("These licenses are required to proceed with the command.")
+        // broken situation, can happen with /home on macOS being a system-managed link to /System/Volumes/Data/home
+        val androidHome = regularFile / "sdk"
+        val result = runCli(
+            projectDir = testProject("android/simple"),
+            "build",
+            configureAndroidHome = false,
+            configureEnvironment = { put("ANDROID_HOME", androidHome.absolutePathString()) },
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+
+        result.assertStderrContains("Could not create the Android SDK directory at '${androidHome.absolutePathString()}'")
+        result.assertStderrContains("Make sure the ANDROID_HOME (or ANDROID_SDK_ROOT) environment variable points to a valid, writable location")
+        result.assertStderrDoesNotContain("Internal error")
     }
+
+    @Test
+    fun `should build a project without android targets even when ANDROID_HOME cannot be created`() = runSlowTest {
+        val regularFile = (tempDir / "file-instead-of-dir").also {
+            it.writeText("this is a file, not a directory")
+        }
+        val androidHome = regularFile / "sdk"
+        runCli(
+            projectDir = testProject("jvm-hello-world"),
+            "build",
+            configureAndroidHome = false,
+            configureEnvironment = { put("ANDROID_HOME", androidHome.absolutePathString()) },
+        )
+    }
+
+    private val unacceptedLicenseLine = Regex("""• (?<licenseName>\S+) \(required by: \[(?<packages>[^]]+)]\)""")
+    private val unacceptedLicensesErrorMessage = Regex("""ERROR: Some licenses have not been accepted in the Android SDK:\s+(${unacceptedLicenseLine.pattern}\s+)+These licenses are required to proceed with the command.""")
+
+    private data class UnacceptedLicense(val licenseName: String, val requiredBy: String)
 
     @Test
     fun `bundle without signing enabled has no signature`() = runSlowTest {
@@ -207,14 +304,14 @@ class AndroidProjectsTest : CliTestBase() {
             configureAndroidHome = true,
         )
         // debug
-        result.assertStdoutContains("task :simple:buildAndroidDebug -> :simple:runtimeClasspathAndroidDebug, provideJdk25-auto-distributions-any")
-        result.assertStdoutContains("task :simple:compileAndroidDebug -> provideJdk25-auto-distributions-any, :simple:installPlatformAndroid, :simple:transformDependenciesAndroid, :simple:resolveDependenciesAndroid, :simple:prepareAndroidDebug")
-        result.assertStdoutContains("task :simple:prepareAndroidDebug -> :simple:installBuildToolsAndroid, installCmdlineTools, installPlatformTools, :simple:installPlatformAndroid, :simple:resolveDependenciesAndroid, provideJdk25-auto-distributions-any")
+        result.assertStdoutContains("task :simple:buildAndroidDebug -> :simple:runtimeClasspathAndroidDebug, provideJdk25-auto-distributions-any, installGradleDistribution")
+        result.assertStdoutContains("task :simple:compileAndroidDebug -> provideJdk25-auto-distributions-any, provideKotlinToolchains${DefaultVersions.kotlin}, :simple:downloadCompilerPluginsMain, :simple:installPlatformAndroid, :simple:transformDependenciesAndroid, :simple:resolveDependenciesAndroid, :simple:prepareAndroidDebug")
+        result.assertStdoutContains("task :simple:prepareAndroidDebug -> :simple:installBuildToolsAndroid, installCmdlineTools, installPlatformTools, :simple:installPlatformAndroid, :simple:resolveDependenciesAndroid, provideJdk25-auto-distributions-any, installGradleDistribution")
         result.assertStdoutContains("task :simple:runAndroidDebug -> :simple:installSystemImageAndroid, installEmulator, :simple:buildAndroidDebug")
         // release
-        result.assertStdoutContains("task :simple:buildAndroidRelease -> :simple:runtimeClasspathAndroidRelease, provideJdk25-auto-distributions-any")
-        result.assertStdoutContains("task :simple:compileAndroidRelease -> provideJdk25-auto-distributions-any, :simple:installPlatformAndroid, :simple:transformDependenciesAndroid, :simple:resolveDependenciesAndroid, :simple:prepareAndroidRelease")
-        result.assertStdoutContains("task :simple:prepareAndroidRelease -> :simple:installBuildToolsAndroid, installCmdlineTools, installPlatformTools, :simple:installPlatformAndroid, :simple:resolveDependenciesAndroid, provideJdk25-auto-distributions-any")
+        result.assertStdoutContains("task :simple:buildAndroidRelease -> :simple:runtimeClasspathAndroidRelease, provideJdk25-auto-distributions-any, installGradleDistribution")
+        result.assertStdoutContains("task :simple:compileAndroidRelease -> provideJdk25-auto-distributions-any, provideKotlinToolchains${DefaultVersions.kotlin}, :simple:downloadCompilerPluginsMain, :simple:installPlatformAndroid, :simple:transformDependenciesAndroid, :simple:resolveDependenciesAndroid, :simple:prepareAndroidRelease")
+        result.assertStdoutContains("task :simple:prepareAndroidRelease -> :simple:installBuildToolsAndroid, installCmdlineTools, installPlatformTools, :simple:installPlatformAndroid, :simple:resolveDependenciesAndroid, provideJdk25-auto-distributions-any, installGradleDistribution")
         result.assertStdoutContains("task :simple:runAndroidRelease -> :simple:installSystemImageAndroid, installEmulator, :simple:buildAndroidRelease")
 
         // transform dependencies
@@ -571,9 +668,10 @@ class AndroidProjectsTest : CliTestBase() {
         when (packaging) {
             Packaging.Apk -> permission in apkPermissions(artifact)
             // The bundle manifest is protobuf-encoded, so the permission name is stored as plain UTF-8 text
-            Packaging.Bundle -> ZipFile(artifact.toFile()).use { zip ->
-                val manifest = zip.getEntry("base/manifest/AndroidManifest.xml")
-                zip.getInputStream(manifest).readBytes().decodeToString().contains(permission)
+            Packaging.Bundle -> artifact.useZipFile { zip ->
+                zip.useZipEntryStream("base/manifest/AndroidManifest.xml") {
+                    it?.readBytes()?.decodeToString()?.contains(permission) ?: false
+                }
             }
         }
 
@@ -582,7 +680,7 @@ class AndroidProjectsTest : CliTestBase() {
         .checkExitCodeIsZero().stdout
 
     private fun zipEntryExists(zipPath: Path, entryName: String): Boolean =
-        ZipFile(zipPath.toFile()).use { it.getEntry(entryName) != null }
+        zipPath.useZipFile { it.getEntry(entryName) != null }
 
     private fun AmperCliResult.getArtifactPath(taskName: String, extension: String = "apk"): Path =
         getTaskOutputPath(taskName)

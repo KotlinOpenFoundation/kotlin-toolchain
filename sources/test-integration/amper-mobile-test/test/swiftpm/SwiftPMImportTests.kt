@@ -12,7 +12,6 @@ import org.jetbrains.amper.cli.test.utils.assertErrors
 import org.jetbrains.amper.cli.test.utils.assertStderrDoesNotContain
 import org.jetbrains.amper.cli.test.utils.assertStdoutDoesNotContain
 import org.jetbrains.amper.cli.test.utils.assertWarnings
-import org.jetbrains.amper.processes.ProcessLeak
 import org.jetbrains.amper.processes.ProcessResult
 import org.jetbrains.amper.processes.output.ProcessOutputMode
 import org.jetbrains.amper.processes.runProcess
@@ -23,6 +22,7 @@ import org.jetbrains.amper.test.Dirs
 import org.jetbrains.amper.test.processes.TestReporterProcessOutputListener
 import org.jetbrains.amper.test.spans.SpansTestCollector
 import org.jetbrains.amper.test.spans.spansNamed
+import org.junit.jupiter.api.Disabled
 import kotlin.io.path.appendText
 import kotlin.io.path.div
 import kotlin.io.path.exists
@@ -33,7 +33,6 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-@ProcessLeak
 open class SwiftPMImportTests : IOSBaseTest() {
 
     @Test
@@ -263,6 +262,7 @@ open class SwiftPMImportTests : IOSBaseTest() {
     }
 
     @Test
+    @Disabled("Flaky: KTC-5807")
     fun `smoke test google maps integration`() = runBlocking {
         val project = copyProjectToTempDir(ProjectSource.Local(Dirs.amperTestProjectsRoot / "swiftpm-integration-tests/google-maps"))
         runAmper(

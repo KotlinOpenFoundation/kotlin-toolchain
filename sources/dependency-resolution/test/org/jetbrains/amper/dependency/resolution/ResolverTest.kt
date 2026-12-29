@@ -174,22 +174,11 @@ class ResolverTest: BaseDRTest() {
             1, node.messages.size,
             "Expected exactly one error message instead of ${node.messages.size}: ${node.messages}"
         )
-        
-        val expectedErrorPath = Dirs.userCacheRoot.resolve(".m2.cache/com/fasterxml/jackson/core/jackson-core/2.17.2 - ../shared")
 
         assertEquals(
-            "Unable to resolve dependency com.fasterxml.jackson.core:jackson-core:2.17.2 - ../shared",
+            "The version '2.17.2 - ../shared' in com.fasterxml.jackson.core:jackson-core:2.17.2 - ../shared isn't valid, it can be used neither in a file path nor in a URL",
             node.messages.single().message,
             "Unexpected error message"
-        )
-
-        assertTrue(
-            // Windows
-            node.messages.single().detailedMessage.contains("NoSuchFileException: $expectedErrorPath")
-                    || node.messages.single().detailedMessage.contains("AccessDeniedException:")
-                    // Linux, MacOS
-                    || node.messages.single().detailedMessage.contains("java.lang.IllegalArgumentException: Illegal character in path at index"),
-            "Unexpected detailed error message: \n ${node.messages.single().detailedMessage}"
         )
     }
 
@@ -252,7 +241,7 @@ class ResolverTest: BaseDRTest() {
             val sourcesFile = root.distinctBfsSequence()
                 .filterIsInstance<MavenDependencyNode>()
                 .flatMap { it.dependency.files(true) }
-                .singleOrNull { it.path?.name == "clikt-core-wasm-js-5.0.3-sources.jar" }
+                .singleOrNull { it.resolvedPath?.name == "clikt-core-wasm-js-5.0.3-sources.jar" }
 
             assertNull(sourcesFile) { "Existing sources file is found in the resolved dependencies graph" }
 
@@ -262,10 +251,10 @@ class ResolverTest: BaseDRTest() {
             val sourcesFileAfterRedownloading = root.distinctBfsSequence()
                 .filterIsInstance<MavenDependencyNode>()
                 .flatMap { it.dependency.files(true) }
-                .singleOrNull { it.path?.name == "clikt-core-wasm-js-5.0.3-sources.jar" }
+                .singleOrNull { it.resolvedPath?.name == "clikt-core-wasm-js-5.0.3-sources.jar" }
 
             assertNotNull(sourcesFileAfterRedownloading) { "Sources file is not found in the resolved dependencies graph" }
-            assertTrue(sourcesFileAfterRedownloading.path!!.exists(), "Sources file should has been downloaded")
+            assertTrue(sourcesFileAfterRedownloading.resolvedPath!!.exists(), "Sources file should has been downloaded")
         }
     }
 }

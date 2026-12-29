@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.io.path.absolutePathString
 import kotlin.io.path.pathString
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -262,6 +263,7 @@ class Resolver internal constructor(
                 rootCacheEntryKey.copy(
                     components = rootCacheEntryKey.components + listOfNotNull(
                         ResolutionConfigPlain(root.context.settings),
+                        root.context.settings.mavenLocalDirectory(),
                         downloadSources,
                         transitive,
                         resolutionLevel
@@ -286,7 +288,7 @@ class Resolver internal constructor(
             transitive = transitive,
             unspecifiedVersionResolver = unspecifiedVersionResolver,
         )
-        resolver.downloadDependencies(this, downloadSources)
+        resolver.downloadDependencies(this, resolutionLevel, downloadSources)
     }
 
     /**
@@ -402,7 +404,16 @@ class Resolver internal constructor(
     /**
      * Downloads dependencies of all nodes by traversing a dependency graph built by the method [buildGraph].
      */
-    suspend fun downloadDependencies(node: DependencyNodeWithContext, downloadSources: Boolean = false) {
+    suspend fun downloadDependencies(
+        node: DependencyNodeWithContext,
+        /**
+         * Download for resolution level less than [ResolutionLevel.NETWORK] iterates through [DependencyFile]s attached
+         * to nodes from the graph and resolves paths to the locally stored artifacts (if any),
+         * and ensures that all transformations are applied to the artifacts downloaded before.
+         */
+        resolutionLevel: ResolutionLevel = ResolutionLevel.NETWORK,
+        downloadSources: Boolean = false
+    ) {
         node.context.debugSpanBuilder("Resolver.downloadDependencies").use {
             coroutineScope {
                 node
@@ -411,7 +422,7 @@ class Resolver internal constructor(
                     .filterIsInstance<DependencyNodeWithContext>()
                     .forEach {
                         launch {
-                            it.downloadDependencies(downloadSources)
+                            it.downloadDependencies(resolutionLevel, downloadSources)
                         }
                     }
             }
@@ -700,7 +711,7 @@ interface DependencyNodeWithContext: DependencyNode {
     /**
      * Ensures that the dependency-relevant files are on disk, according to settings.
      */
-    suspend fun downloadDependencies(downloadSources: Boolean = false)
+    suspend fun downloadDependencies(level: ResolutionLevel = ResolutionLevel.NETWORK, downloadSources: Boolean = false)
 
     /**
      * Key that identifies this [DependencyNodeWithContext] in the cache used for Dependency Resolution.
@@ -880,7 +891,8 @@ enum class IncrementalCacheUsage {
 /**
  * @return [DependencyNodeWithContext.cacheEntryKey] if this node and all its parents
  * are associated with the same [ResolutionConfig],
- * otherwise composite key containing components of the original key plus node's [ResolutionConfig] is returned.
+ * otherwise composite key containing components of the original key plus node's [ResolutionConfig]
+ * and [MavenLocal] directory is returned.
  */
 fun DependencyNodeWithContext.getParentAwareCacheEntryKey(): CacheEntryKey {
     val node= this
@@ -901,7 +913,8 @@ fun DependencyNodeWithContext.getParentAwareCacheEntryKey(): CacheEntryKey {
                     cacheEntryKey.copy(
                         components = cacheEntryKey.components + listOfNotNull(
                             ResolutionConfigPlain(node.context.settings),
-                            node.context.settings.dependenciesBlocklist.takeIf { it.isNotEmpty() }
+                            node.context.settings.dependenciesBlocklist.takeIf { it.isNotEmpty() },
+                            node.context.settings.mavenLocalDirectory(),
                         )
                     )
             }
@@ -910,6 +923,15 @@ fun DependencyNodeWithContext.getParentAwareCacheEntryKey(): CacheEntryKey {
 
     return cacheEntryKey
 }
+
+/**
+ * Returns absolute path to the mavenLocal directory if [MavenLocal] is included in the repositories.
+ *
+ * This path is intended to be used as a part of node cache key that affects entry invalidation,
+ * because if [MavenLocal] repository was moved the graph must be recalculated.
+ */
+private fun Settings.mavenLocalDirectory(): String? =
+    if (MavenLocal in repositories) fileCache.mavenLocalRepository.repository.absolutePathString() else null
 
 // todo (AB) : Add test (dependencies order matters, moving dependency from one module to another matters as well)
 fun DependencyNodeWithContext.getDependenciesGraphInput(): List<CacheEntryKey> {

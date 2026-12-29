@@ -4,8 +4,10 @@
 
 package org.jetbrains.amper.tasks.compose
 
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.LeafFragment
 import org.jetbrains.amper.frontend.Platform
@@ -14,7 +16,6 @@ import org.jetbrains.amper.jar.ZipConfig
 import org.jetbrains.amper.jar.ZipInput
 import org.jetbrains.amper.jar.writeZip
 import org.jetbrains.amper.maven.publish.publicationCoordinates
-import org.jetbrains.amper.tasks.EmptyTaskResult
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
@@ -42,12 +43,16 @@ import kotlin.io.path.walk
  * Note: only the resources of this very module are archived, as each library publishes its own resources.
  */
 class ComposeResourcesArchiveTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val module: AmperModule,
     fragment: LeafFragment,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-) : ArtifactTaskBase() {
+) : ArtifactTaskBase<ComposeResourcesArchiveTask.Result>() {
+
+    override val executionPool: ExecutionPool
+        // Archiving: can be either IO or CPU bound, we choose CPU to be safe.
+        get() = ExecutionPool.CpuIntensive
 
     private val platform = fragment.platform
 
@@ -60,11 +65,11 @@ class ComposeResourcesArchiveTask(
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): Result {
         val mergedDir = mergedResources?.path?.takeIf { it.isDirectory() }
         // Modules without any Compose resources have nothing to publish, and we don't want to publish empty archives.
         if (mergedDir == null || mergedDir.walk().none { it.isRegularFile() }) {
-            return EmptyTaskResult
+            return Result(platform = platform, archivePath = null)
         }
 
         // The archive is named the way it is published, so that it can be published as-is.
@@ -89,6 +94,12 @@ class ComposeResourcesArchiveTask(
 
     class Result(
         val platform: Platform,
-        val archivePath: Path,
+        val archivePath: Path?,
     ) : TaskResult
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "composeResourcesArchive",
+        operationMoniker = "compose resources > archiving",
+    )
 }

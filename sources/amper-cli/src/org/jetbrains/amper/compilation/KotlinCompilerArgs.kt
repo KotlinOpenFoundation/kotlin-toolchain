@@ -5,7 +5,6 @@
 package org.jetbrains.amper.compilation
 
 import org.jetbrains.amper.cli.context.AmperProjectTempRoot
-import org.jetbrains.amper.compilation.compiler.KotlinCompiler
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
 import org.jetbrains.amper.engine.BuildTask
 import org.jetbrains.amper.frontend.AmperModule
@@ -15,8 +14,8 @@ import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.dr.resolver.flow.toPlatform
 import org.jetbrains.amper.frontend.isDescendantOf
 import org.jetbrains.amper.frontend.publishingSettings
-import org.jetbrains.amper.frontend.schema.KotlinVersion
 import org.jetbrains.amper.frontend.schema.KotlinLanguageVersion
+import org.jetbrains.amper.frontend.schema.KotlinVersion
 import org.jetbrains.amper.frontend.schema.effectiveArtifactId
 import org.jetbrains.amper.system.info.SystemInfo
 import org.jetbrains.amper.tasks.SourceRoot
@@ -111,9 +110,9 @@ private fun kotlinCommonCompilerArgs(
         plugin.classpath.forEach { path ->
             add("-Xplugin=${path.absolutePathString()}")
         }
-        plugin.options.forEach { opt ->
+        plugin.config.options.forEach { opt ->
             add("-P")
-            add("plugin:${plugin.id}:${opt.name}=${opt.value}")
+            add("plugin:${plugin.config.id}:${opt.name}=${opt.value}")
         }
     }
     kotlinUserSettings.freeCompilerArgs.forEach {
@@ -297,7 +296,7 @@ private fun Platform.supportsKlibCompilationFrom(system: SystemInfo): Boolean =
 internal fun KotlinUserSettings.optimizationEnabled(buildType: BuildType): Boolean =
     optimization ?: (buildType == BuildType.Release)
 
-context(task: BuildTask)
+context(task: BuildTask<*>)
 internal fun kotlinNativeCompilerArgs(
     buildType: BuildType,
     kotlinUserSettings: KotlinUserSettings,
@@ -505,6 +504,7 @@ internal fun kotlinJsCompilerArgs(
     include: Path?,
     cacheDirectory: Path? = null,
     klibUniqueName: String? = null,
+    perModuleOutputName: String? = null,
 ): List<String> = buildList {
     add("-Xir-per-file")
     add("-Xir-minimized-member-names")
@@ -515,6 +515,17 @@ internal fun kotlinJsCompilerArgs(
     add("-Xes-long-as-bigint")
     add("-target=es2015")
     add("-module-kind=es")
+
+    // The value is stored in the klib manifest and used at link time to name the output files of this module.
+    // For the module that provides the entry point, it must match '-ir-output-name' (like in KGP), otherwise the entry
+    // file is renamed by incremental linking: since Kotlin 2.4.20, the compiler names an entry file reused from its
+    // cache after this value.
+    // As with '-Xir-module-name', the flag is not set if the user passes their own, to avoid a duplicate argument warning.
+    if (perModuleOutputName != null &&
+        kotlinUserSettings.freeCompilerArgs.none { it.startsWith("-Xir-per-module-output-name") }
+    ) {
+        add("-Xir-per-module-output-name=$perModuleOutputName")
+    }
 
     addAll(
         kotlinWebCompilerArgs(

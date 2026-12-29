@@ -7,9 +7,12 @@ package org.jetbrains.amper.tasks.ios
 import com.github.ajalt.mordant.terminal.Terminal
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.tasks.IpaPackageSettings
@@ -27,22 +30,29 @@ internal class IosArchiveTask(
     private val module: AmperModule,
     private val platform: Platform,
     private val buildType: BuildType,
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val taskOutputPath: TaskOutputRoot,
     private val userCacheRoot: AmperUserCacheRoot,
     private val processRunner: ProcessRunner,
     private val terminal: Terminal,
     private val buildSettingsResolution: XcodeBuildSettingsResolution,
     private val settings: IpaPackageSettings,
-) : ArtifactTaskBase() {
+    private val preBuildDependency: TaskDependency<IosPreBuildTask.Result>,
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+    private val buildSettingsDependency: TaskDependency<ManageXCodeProjectTask.Result>?,
+) : ArtifactTaskBase<IosArchiveTask.Result>() {
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
+
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult = context(
+    override suspend fun run(): Result = context(
         executionContext.eventSink,
-        dependenciesResult.xcodeEnvironment(),
+        xcodeEnvironmentDependency.result.environment,
     ) {
-        val prebuildResult = dependenciesResult.requireSingleDependency<IosPreBuildTask.Result>()
+        val prebuildResult = preBuildDependency.result
         resolveSigning(
-            buildSettingsResolution.getResolver(buildType, dependenciesResult),
+            buildSettingsResolution.getResolver(buildType, buildSettingsDependency),
             module.userReadableName,
             buildType,
             settings,
@@ -74,4 +84,10 @@ internal class IosArchiveTask(
         val archivePath: Path,
         val prebuildResult: IosPreBuildTask.Result,
     ) : TaskResult
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "archiveIosApp",
+        operationMoniker = "archiving iOS app",
+    )
 }

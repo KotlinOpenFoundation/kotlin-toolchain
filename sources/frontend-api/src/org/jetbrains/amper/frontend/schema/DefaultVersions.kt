@@ -22,18 +22,20 @@ annotation class DiscouragedDirectDefaultVersionAccess
 @DiscouragedDirectDefaultVersionAccess
 object DefaultVersions {
     /*managed_default*/ val androidBuildTools = "37.0.0"
-    /*managed_default*/ val androidCompileApiLevel = 37
+    /*managed_default*/ val androidCompileApiLevelMajor = 37
+    /*managed_default*/ val androidCompileApiLevelMinor = 2
+    /*managed_default*/ val androidDesugarJdkLibs = "2.1.5"
     /*managed_default*/ val androidMinApiLevel = 24
-    /*managed_default*/ val compose = "1.12.1"
-    /*managed_default*/ val composeHotReload = "1.2.0"
-    /*managed_default*/ val dataframe = "1.0.0-rc01"
+    /*managed_default*/ val compose = "1.13.0"
+    /*managed_default*/ val composeHotReload = "1.3.0"
+    /*managed_default*/ val dataframe = "1.0.0-rc02"
     /*managed_default*/ val jdk = 25
     /*managed_default*/ val junitPlatform = "6.1.3"
-    /*managed_default*/ val kotlin = "2.4.20"
+    /*managed_default*/ val kotlin = "2.5.0"
     /*managed_default*/ val kotlinxRpc = "0.10.4"
-    /*managed_default*/ val kotlinxSerialization = "1.11.0"
-    /*managed_default*/ val ksp = "2.3.12"
-    /*managed_default*/ val ktor = "3.6.0"
+    /*managed_default*/ val kotlinxSerialization = "1.13.0"
+    /*managed_default*/ val ksp = "2.3.14"
+    /*managed_default*/ val ktor = "3.6.2"
     /*managed_default*/ val lombok = "1.18.48"
     /*managed_default*/ val springBoot = "4.1.1"
 }

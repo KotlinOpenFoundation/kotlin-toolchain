@@ -11,9 +11,12 @@ import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.KotlinNativeCompiler
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.GenerateKlibsForIdeTask
+import org.jetbrains.amper.engine.ModuleTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.commonizedCinteropLibrariesRoot
@@ -26,6 +29,7 @@ import org.jetbrains.amper.processes.ArgsMode
 import org.jetbrains.amper.processes.LoggingProcessOutputListener
 import org.jetbrains.amper.processes.output.ProcessOutputMode
 import org.jetbrains.amper.processes.runJava
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.stdlib.io.path.cleanDirectoryExcept
 import org.jetbrains.amper.stdlib.io.path.listDirectoryEntriesIfExistsOrEmpty
 import org.jetbrains.amper.tasks.TaskResult
@@ -62,15 +66,19 @@ import kotlin.io.path.isDirectory
  * ```
  * Use [org.jetbrains.amper.kotlin.native.asCommonizerTarget] to get subdirectory names for the platform sets.
  */
-class CommonizeCInteropKlibsTask(
+internal class CommonizeCInteropKlibsTask(
     buildOutputRoot: AmperBuildOutputRoot,
     private val userCacheRoot: AmperUserCacheRoot,
     private val tempRoot: AmperProjectTempRoot,
     private val incrementalCache: IncrementalCache,
     private val processRunner: ProcessRunner,
-    override val taskName: TaskName,
     val module: AmperModule,
-) : ArtifactTaskBase(), GenerateKlibsForIdeTask {
+    private val nativeCompilerDependency: TaskDependency<ProvideKotlinNativeCompilerTask.Result>,
+) : ArtifactTaskBase<CommonizeCInteropKlibsTask.Result>(), GenerateKlibsForIdeTask<CommonizeCInteropKlibsTask.Result> {
+    override val taskName: Name = Name(module)
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     /**
      * Not the usual per-task output directory:
@@ -97,9 +105,7 @@ class CommonizeCInteropKlibsTask(
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): TaskResult {
+    override suspend fun run(): Result {
         // cinterop "name" -> all the corresponding klibs from all the leaf platforms.
         val allKlibsFlat = cinteropKlibs.flatMap { artifact ->
             artifact.path.listDirectoryEntriesIfExistsOrEmpty().map {
@@ -117,7 +123,7 @@ class CommonizeCInteropKlibsTask(
         //  this way there is no benefit of not re-reading klibs (no shared klibs)
         //  and there might be a benefit of incremental granularity.
         val relevantOutputs = allKlibsFlat.takeIf { it.isNotEmpty() }
-            ?.let { commonize(it, dependenciesResult.requireKotlinNativeCompiler(kotlinVersion)) }
+            ?.let { commonize(it, nativeCompilerDependency.result.compiler) }
             .orEmpty()
 
         cleanDirectoryExcept(taskOutputRoot, keepPaths = relevantOutputs)
@@ -251,4 +257,10 @@ class CommonizeCInteropKlibsTask(
     }
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(module: AmperModule) : ModuleTaskName<Result>(
+        module = module,
+        internalName = "commonizeCinterop",
+        operationMoniker = "commonizing cinterop definitions",
+    )
 }

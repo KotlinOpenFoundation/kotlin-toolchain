@@ -1,9 +1,9 @@
 Fragments:
   android
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@android
     Fragment dependencies:
@@ -16,8 +16,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -47,15 +57,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -104,7 +114,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -117,7 +127,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -146,16 +156,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -203,10 +218,10 @@ Fragments:
 
   androidTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-junit5:2.4.20, trace=TransformedValueTrace(description=because the test engine is junit-5, sourceValue=SchemaValue(property = org.jetbrains.amper.frontend.schema.Settings.junit, value = JUNIT5), definitionTrace=DefaultTrace, precedingValue=null), compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-junit5:2.5.0, trace=TransformedValueTrace(description=because the test engine is junit-5, sourceValue=SchemaValue(property = org.jetbrains.amper.frontend.schema.Settings.junit, value = JUNIT5), definitionTrace=DefaultTrace, precedingValue=null), compile=true, runtime=true, exported=false)
     Src folders:
       test@android
     Fragment dependencies:
@@ -220,8 +235,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -251,15 +276,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -308,7 +333,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -321,7 +346,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -350,16 +375,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -407,7 +437,7 @@ Fragments:
 
   apple
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@apple
     Fragment dependencies:
@@ -420,8 +450,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -451,15 +491,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -508,7 +548,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -521,7 +561,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -550,16 +590,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -607,9 +652,9 @@ Fragments:
 
   appleTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@apple
     Fragment dependencies:
@@ -623,8 +668,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -654,15 +709,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -711,7 +766,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -724,7 +779,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -753,16 +808,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -810,7 +870,7 @@ Fragments:
 
   common
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src
     Fragment dependencies:
@@ -822,8 +882,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -853,15 +923,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -910,7 +980,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -923,7 +993,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -952,16 +1022,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -1009,9 +1084,9 @@ Fragments:
 
   commonTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test
     Fragment dependencies:
@@ -1024,8 +1099,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -1055,15 +1140,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -1112,7 +1197,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -1125,7 +1210,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -1154,16 +1239,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -1211,7 +1301,7 @@ Fragments:
 
   ios
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@ios
     Fragment dependencies:
@@ -1224,8 +1314,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -1255,15 +1355,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -1312,7 +1412,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -1325,7 +1425,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -1354,16 +1454,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -1411,7 +1516,7 @@ Fragments:
 
   iosArm64
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@iosArm64
     Fragment dependencies:
@@ -1424,8 +1529,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -1455,15 +1570,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -1512,7 +1627,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -1525,7 +1640,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -1554,16 +1669,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -1611,9 +1731,9 @@ Fragments:
 
   iosArm64Test
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@iosArm64
     Fragment dependencies:
@@ -1627,8 +1747,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -1658,15 +1788,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -1715,7 +1845,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -1728,7 +1858,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -1757,16 +1887,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -1814,9 +1949,9 @@ Fragments:
 
   iosTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@ios
     Fragment dependencies:
@@ -1830,8 +1965,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -1861,15 +2006,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -1918,7 +2063,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -1931,7 +2076,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -1960,16 +2105,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -2017,7 +2167,7 @@ Fragments:
 
   iosX64
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@iosX64
     Fragment dependencies:
@@ -2030,8 +2180,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -2061,15 +2221,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -2118,7 +2278,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -2131,7 +2291,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -2160,16 +2320,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -2217,9 +2382,9 @@ Fragments:
 
   iosX64Test
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@iosX64
     Fragment dependencies:
@@ -2233,8 +2398,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -2264,15 +2439,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -2321,7 +2496,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -2334,7 +2509,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -2363,16 +2538,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -2420,7 +2600,7 @@ Fragments:
 
   jvm
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@jvm
     Fragment dependencies:
@@ -2433,8 +2613,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -2464,15 +2654,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -2521,7 +2711,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -2534,7 +2724,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -2563,16 +2753,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -2620,8 +2815,8 @@ Fragments:
 
   jvmTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-junit5:2.4.20, trace=TransformedValueTrace(description=because the test engine is junit-5, sourceValue=SchemaValue(property = org.jetbrains.amper.frontend.schema.Settings.junit, value = JUNIT5), definitionTrace=DefaultTrace, precedingValue=null), compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-junit5:2.5.0, trace=TransformedValueTrace(description=because the test engine is junit-5, sourceValue=SchemaValue(property = org.jetbrains.amper.frontend.schema.Settings.junit, value = JUNIT5), definitionTrace=DefaultTrace, precedingValue=null), compile=true, runtime=true, exported=false)
     Src folders:
       test@jvm
     Fragment dependencies:
@@ -2635,8 +2830,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -2666,15 +2871,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -2723,7 +2928,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -2736,7 +2941,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -2765,16 +2970,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -2822,7 +3032,7 @@ Fragments:
 
   native
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@native
     Fragment dependencies:
@@ -2835,8 +3045,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -2866,15 +3086,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -2923,7 +3143,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -2936,7 +3156,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -2965,16 +3185,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -3022,9 +3247,9 @@ Fragments:
 
   nativeTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@native
     Fragment dependencies:
@@ -3038,8 +3263,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -3069,15 +3304,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -3126,7 +3361,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -3139,7 +3374,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -3168,16 +3403,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -3225,7 +3465,7 @@ Fragments:
 
   wasmJs
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@wasmJs
     Fragment dependencies:
@@ -3238,8 +3478,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -3269,15 +3519,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -3326,7 +3576,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -3339,7 +3589,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -3368,16 +3618,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -3425,9 +3680,9 @@ Fragments:
 
   wasmJsTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@wasmJs
     Fragment dependencies:
@@ -3441,8 +3696,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -3472,15 +3737,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -3529,7 +3794,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -3542,7 +3807,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -3571,16 +3836,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -3628,7 +3898,7 @@ Fragments:
 
   web
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       src@web
     Fragment dependencies:
@@ -3641,8 +3911,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -3672,15 +3952,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -3729,7 +4009,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -3742,7 +4022,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -3771,16 +4051,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false
@@ -3828,9 +4113,9 @@ Fragments:
 
   webTest
     External dependencies:
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
-      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.4.20, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-stdlib:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test-annotations-common:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
+      MavenDependency(coordinates=org.jetbrains.kotlin:kotlin-test:2.5.0, trace=DefaultTrace, compile=true, runtime=true, exported=false)
     Src folders:
       test@web
     Fragment dependencies:
@@ -3844,8 +4129,18 @@ Fragments:
         buildToolsVersion: <default> 37.0.0
         compileSdk: <default> {
           apiLevel: <default> 37
-          minorApiLevel: <default> 0
+          minorApiLevel: <default> 2
           sdkExtension: <default> null
+        }
+        desugaring: <default> {
+          enabled: <default> false
+          library: <default> {
+            artifactId: <default> desugar_jdk_libs
+            classifier: <default> null
+            groupId: <default> com.android.tools
+            packagingType: <default> null
+            version: <default> 2.1.5
+          }
         }
         maxSdk: <default> null
         minSdk: <default> 24
@@ -3875,15 +4170,15 @@ Fragments:
         enabled: <default> false
         experimental: <default> {
           hotReload: <default> {
-            version: <default> 1.2.0
+            version: <default> 1.3.0
           }
         }
         resources: <default> {
           exposedAccessors: <default> false
           nameOfResClass: <default> Res
-          packageName: <default>
+          packageName: <default> 
         }
-        version: <default> 1.12.1
+        version: <default> 1.13.0
       }
       java: <default> {
         annotationProcessing: <default> {
@@ -3932,7 +4227,7 @@ Fragments:
         ]
         dataframe: <default> {
           enabled: <default> false
-          version: <default> 1.0.0-rc01
+          version: <default> 1.0.0-rc02
         }
         debug: <default> null
         explicitApi: <default> disable
@@ -3945,7 +4240,7 @@ Fragments:
           }
           processors: <default> [
           ]
-          version: <default> 2.3.12
+          version: <default> 2.3.14
         }
         languageFeatures: <default> null
         languageVersion: <default> null
@@ -3974,16 +4269,21 @@ Fragments:
         serialization: <default> {
           enabled: <default> false
           format: <default> null
-          version: <default> 1.11.0
+          version: <default> 1.13.0
         }
         suppressWarnings: <default> false
         verbose: <default> false
-        version: <default> 2.4.20
+        version: <default> 2.5.0
       }
       ktor: <default> {
         applyBom: <default> true
         enabled: <default> false
-        version: <default> 3.6.0
+        openApi: <default> {
+          codeInference: <default> true
+          enabled: <default> false
+          onlyCommented: <default> false
+        }
+        version: <default> 3.6.2
       }
       lombok: <default> {
         enabled: <default> false

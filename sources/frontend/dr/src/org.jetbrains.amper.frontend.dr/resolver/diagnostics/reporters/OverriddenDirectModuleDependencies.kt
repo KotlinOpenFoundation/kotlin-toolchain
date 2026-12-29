@@ -4,7 +4,6 @@
 
 package org.jetbrains.amper.frontend.dr.resolver.diagnostics.reporters
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.dependency.resolution.DependencyNode
 import org.jetbrains.amper.dependency.resolution.Key
@@ -21,23 +20,21 @@ import org.jetbrains.amper.dependency.resolution.version
 import org.jetbrains.amper.frontend.api.BuiltinCatalogTrace
 import org.jetbrains.amper.frontend.api.DefaultTrace
 import org.jetbrains.amper.frontend.api.DerivedValueTrace
-import org.jetbrains.amper.frontend.api.PsiTrace
+import org.jetbrains.amper.frontend.api.FileTrace
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.diagnostics.FrontendDiagnosticId
 import org.jetbrains.amper.frontend.dr.resolver.DirectFragmentDependencyNode
 import org.jetbrains.amper.frontend.dr.resolver.FrontendDrBundle
 import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencyNode
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.DrDiagnosticsReporter
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.DrReporterContext
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
-import org.jetbrains.amper.frontend.messages.extractPsiElementOrNull
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
-import org.slf4j.LoggerFactory
-
-private val logger = LoggerFactory.getLogger(OverriddenDirectModuleDependencies::class.java)
 
 open class OverriddenDirectModuleDependencies : DrDiagnosticsReporter {
     override val level = Level.Warning
@@ -63,10 +60,10 @@ open class OverriddenDirectModuleDependencies : DrDiagnosticsReporter {
 
             // We prefer the trace of the coordinates to the trace of the notation as it's more specific.
             // E.g., in the case of implicit dependencies, it prefers 'version' over 'enabled'.
-            val psiElement =
-                node.notation.coordinates.extractPsiElementOrNull() ?: node.notation.extractPsiElementOrNull()
+            val source = node.notation.coordinates.asFileBuildProblemSourceOrNull()
+                ?: node.notation.asFileBuildProblemSourceOrNull()
             // TODO: This is somewhat bad, because if we messed up with traces, the override goes unnoticed and might leave a user perplexed in the runtime.
-            if (psiElement != null) {
+            if (source != null) {
                 val insightsCache = context.cache.computeIfAbsent(insightsCacheKey) { mutableMapOf() }
                 val dependencyInsight = insightsCache.computeIfAbsent(
                     DependencyInsightKey(dependencyNode.key, moduleName, isForTestsModule)
@@ -84,7 +81,7 @@ open class OverriddenDirectModuleDependencies : DrDiagnosticsReporter {
                     ModuleDependencyWithOverriddenVersion(
                         node,
                         overrideInsight = dependencyInsight,
-                        psiElement
+                        source
                     )
                 )
             }
@@ -109,8 +106,11 @@ class ModuleDependencyWithOverriddenVersion(
     @field:UsedInIdePlugin
     val overrideInsight: DependencyNode,
     @field:UsedInIdePlugin
-    override val element: PsiElement,
-) : PsiBuildProblem(Level.Warning, BuildProblemType.Generic) {
+    override val source: FileBuildProblemSource,
+) : BuildProblem {
+    override val level: Level = Level.Warning
+    override val type: BuildProblemType = BuildProblemType.Generic
+
     val dependencyNode: MavenDependencyNode
         get() = originalNode.dependencyNode
     val originalVersion: String
@@ -125,7 +125,7 @@ class ModuleDependencyWithOverriddenVersion(
         get() {
             val implicitDependencyReason = when (val trace = originalNode.notation.trace) {
                 is BuiltinCatalogTrace,
-                is PsiTrace,
+                is FileTrace,
                     -> null
                 DefaultTrace -> FrontendDrBundle.message("dependency.added.by.default.reason")
                 is DerivedValueTrace -> trace.description

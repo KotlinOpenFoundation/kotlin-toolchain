@@ -4,13 +4,17 @@
 
 package org.jetbrains.amper.tasks
 
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.TaskGraphExecutionContext
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.jar.JarConfig
 import org.jetbrains.amper.jar.ZipInput
-import org.jetbrains.amper.problems.reporting.ProblemReporter
+import org.jetbrains.amper.tasks.artifacts.KotlinJavaSourceDirArtifact
+import org.jetbrains.amper.tasks.artifacts.Selectors
+import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.metadata.sourceSetName
 import java.nio.file.Path
 import kotlin.io.path.Path
@@ -21,25 +25,38 @@ import kotlin.io.path.exists
  * Creates a jar file containing all the main sources of the given [module] that are relevant to the given [platform].
  */
 class SourcesJarTask(
-    override val taskName: TaskName,
+    taskName: Name,
     private val module: AmperModule,
     private val platform: Platform,
     private val taskOutputRoot: TaskOutputRoot,
     incrementalCache: IncrementalCache,
-) : AbstractJarTask(taskName, incrementalCache) {
+) : AbstractJarTask<SourcesJarTask.Result>(taskName, incrementalCache) {
 
-    context(_: ProblemReporter)
-    override suspend fun assembleInputDirs(dependenciesResult: List<TaskResult>): List<ZipInput> =
-        module.fragments
+    private val generatedSourceDirs by Selectors.fromMatchingFragments(
+        type = KotlinJavaSourceDirArtifact::class,
+        module = module,
+        isTest = false,
+        hasPlatforms = setOf(platform),
+        quantifier = Quantifier.AnyOrNone,
+    )
+
+    context(_: TaskGraphExecutionContext)
+    override suspend fun assembleInputDirs(): List<ZipInput> {
+        val generatedRootsByFragment = generatedSourceDirs.groupBy { it.fragment }
+        return module.fragments
             .asSequence()
             .filter { !it.isTest && platform in it.platforms }
             .sortedBy { it.name }
             // To match current KMP publications, sources for common should be in "/commonMain", jvm in "/jvmMain" etc.
             // TODO check whether this is necessary, or if using the src directory name would be understood by IDEs
             // TODO: Migrate to KotlinJavaSourcesDirArtifact
-            .flatMap { f -> f.sourceRoots.map { ZipInput(path = it, destPathInArchive = Path(f.sourceSetName())) } }
+            .flatMap { f ->
+                val generatedRoots = generatedRootsByFragment[f].orEmpty().map { it.path }
+                (f.sourceRoots + generatedRoots).distinct().map { ZipInput(path = it, destPathInArchive = Path(f.sourceSetName())) }
+            }
             .filter { it.path.exists() }
             .toList()
+    }
 
     // Matches the current format of KMP jar publications from the KMP Gradle plugin (except for the version)
     // TODO add version here?
@@ -47,7 +64,13 @@ class SourcesJarTask(
 
     override fun jarConfig(): JarConfig = JarConfig()
 
-    override fun createResult(jarPath: Path): AbstractJarTask.Result = Result(jarPath, platform)
+    override fun createResult(jarPath: Path): Result = Result(jarPath, platform)
 
     class Result(jarPath: Path, val platform: Platform) : AbstractJarTask.Result(jarPath)
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "sourcesJar",
+        operationMoniker = "writing source JAR",
+    )
 }

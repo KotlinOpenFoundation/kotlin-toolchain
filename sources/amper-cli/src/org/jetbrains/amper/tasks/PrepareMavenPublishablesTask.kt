@@ -11,9 +11,12 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.amper.concurrency.flatMapConcurrently
 import org.jetbrains.amper.concurrency.mapConcurrently
 import org.jetbrains.amper.dependency.resolution.MavenCoordinates
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.isDescendantOf
@@ -28,6 +31,7 @@ import org.jetbrains.amper.maven.publish.merge
 import org.jetbrains.amper.maven.publish.publicationCoordinates
 import org.jetbrains.amper.maven.publish.writePomFor
 import org.jetbrains.amper.serialization.paths.SerializablePath
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.stdlib.hashing.hash
 import org.jetbrains.amper.swiftpm.SwiftPMImportMetadata
 import org.jetbrains.amper.swiftpm.swiftPMJson
@@ -63,21 +67,26 @@ import kotlin.io.path.readBytes
 import kotlin.io.path.writeText
 
 class PrepareMavenPublishablesTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val module: AmperModule,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-) : Task {
+    private val externalDependencies: List<TaskDependency<ResolveExternalDependenciesTask.Result>>,
+    private val publishableDependencies: List<TaskDependency<TaskResult>>,
+) : Task<PrepareMavenPublishablesTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
+
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
-        val depsCoordinatesOverrides = dependenciesResult
-            .filterIsInstance<ResolveExternalDependenciesTask.Result>()
-            .map { it.coordinateOverridesForPublishing }
+    override suspend fun run(): Result {
+        val depsCoordinatesOverrides = externalDependencies
+            .map { it.result.coordinateOverridesForPublishing }
             .merge()
 
         val platforms = if (module.isMultiplatformPublication()) module.leafPlatforms + Platform.COMMON else module.leafPlatforms
         val coordsPerPlatform = platforms.associateWith { module.publicationCoordinates(platform = it) }
-        val modulePublishablesFromOtherTasks = dependenciesResult.flatMap { it.toMavenPublishables(coordsPerPlatform) }
+        val modulePublishablesFromOtherTasks = publishableDependencies
+            .flatMap { it.result.toMavenPublishables(coordsPerPlatform) }
 
         // Only multiplatform libraries describe themselves with tooling metadata, just like in Gradle builds.
         val toolingMetadata = if (module.isMultiplatformPublication()) {
@@ -336,6 +345,12 @@ class PrepareMavenPublishablesTask(
         }
 
     class Result(override val publishables: List<MavenPublishable>) : MavenPublishablesResult
+
+    class Name(module: AmperModule) : ModuleTaskName<Result>(
+        module = module,
+        internalName = "prepareMavenPublishables",
+        operationMoniker = "preparing maven publishing",
+    )
 }
 
 /**
@@ -401,6 +416,7 @@ private fun List<MavenPublishable>.singleWithCoordinatesOrNull(coordinates: Mave
     return matches.singleOrNull()
 }
 
+// TODO: Make a sealed task result for this.
 private fun TaskResult.toMavenPublishables(coordsPerPlatform: Map<Platform, MavenCoordinates>) = when (this) {
     is JvmClassesJarTask.Result -> listOf(toMavenPublishable(coordsPerPlatform))
     is SourcesJarTask.Result -> listOf(toMavenPublishable(coordsPerPlatform))
@@ -457,7 +473,7 @@ private fun AndroidAarTask.Result.toMavenPublishables(
 
 private fun ComposeResourcesArchiveTask.Result.toMavenPublishables(
     coordsPerPlatform: Map<Platform, MavenCoordinates>
-): List<MavenPublishable> = [
+): List<MavenPublishable> = if (archivePath == null) [] else [
     archivePath.toMavenPublishable(
         coords = coordsPerPlatform.getValue(platform).copy(classifier = KMP_RESOURCES_CLASSIFIER),
         extension = KMP_RESOURCES_EXTENSION,

@@ -7,10 +7,13 @@ package org.jetbrains.amper.tasks.ios
 import com.github.ajalt.mordant.terminal.Terminal
 import org.jetbrains.amper.ProcessRunner
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.PublishTask
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
-import org.jetbrains.amper.engine.requireSingleDependency
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.tasks.IosPublishSettings
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.TaskResult
@@ -19,22 +22,28 @@ import kotlin.io.path.div
 import kotlin.io.path.pathString
 
 internal class IosPublishToTestflightTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val settings: IosPublishSettings,
     private val taskOutputPath: TaskOutputRoot,
     private val userCacheRoot: AmperUserCacheRoot,
     private val processRunner: ProcessRunner,
     private val terminal: Terminal,
-) : PublishTask {
+    private val archiveDependency: TaskDependency<IosArchiveTask.Result>,
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+) : PublishTask<IosPublishToTestflightTask.Result> {
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     override val module get() = settings.module
     override val targetRepositoryId get() = "testflight"
     override val publishesToLocalRepository get() = false
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult = context(
+    override suspend fun run(): Result = context(
         executionContext.eventSink,
-        dependenciesResult.xcodeEnvironment(),
+        xcodeEnvironmentDependency.result.environment,
     ) {
-        val archive = dependenciesResult.requireSingleDependency<IosArchiveTask.Result>()
+        val archive = archiveDependency.result
         val workingDir = taskOutputPath.path.createDirectories()
         val archiveInfoPlistPath = archive.archivePath / "Info.plist"
         val identifiersBefore = distributionIdentifiers(readXcarchiveDistributions(archiveInfoPlistPath))
@@ -64,4 +73,10 @@ internal class IosPublishToTestflightTask(
     class Result(
         val uploadId: String,
     ) : TaskResult
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "publishToTestflight",
+        operationMoniker = "uploading iOS app to TestFlight",
+    )
 }

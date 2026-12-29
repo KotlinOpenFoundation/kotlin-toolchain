@@ -9,10 +9,10 @@ import org.jetbrains.amper.cli.test.utils.assertStderrDoesNotContain
 import org.jetbrains.amper.cli.test.utils.assertStdoutDoesNotContain
 import org.jetbrains.amper.cli.test.utils.getTaskOutputPath
 import org.jetbrains.amper.cli.test.utils.runSlowTest
+import org.jetbrains.amper.jar.useZipFile
 import org.junit.jupiter.api.Tag
 import java.nio.file.Path
 import java.util.Properties
-import java.util.zip.ZipFile
 import kotlin.io.path.div
 import kotlin.io.path.inputStream
 import kotlin.io.path.isDirectory
@@ -21,6 +21,7 @@ import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -61,9 +62,14 @@ class KlibNamingTest : CliTestBase() {
 
         val jsKlibManifest = (result.getTaskOutputPath(":lib:compileJs") / "lib.klib").readKlibManifest()
         assertEquals("org.example:lib", jsKlibManifest.getProperty("unique_name"))
+        // The 'jsOutputName' is not qualified with the group, so the output files of libraries with the same name but
+        // different groups could clash when linked into the same application. It must not be set for libraries.
+        assertNull(jsKlibManifest.getProperty("jsOutputName"))
 
         val jsTestKlibManifest = (result.getTaskOutputPath(":lib:compileJsTest") / "lib_test.klib").readKlibManifest()
         assertEquals("org.example:lib_test", jsTestKlibManifest.getProperty("unique_name"))
+        // test klibs are linked into an executable, which must keep its name in incremental builds (KTC-6203)
+        assertEquals("lib_test", jsTestKlibManifest.getProperty("jsOutputName"))
 
         // common 'lib_commonMain' metadata klib, compiled by the common metadata compiler (mixed platforms)
         val commonMetadataManifest = result.getTaskOutputPath(":lib:compileMetadataCommon").readKlibManifest()
@@ -88,7 +94,7 @@ class KlibNamingTest : CliTestBase() {
 
         // Like KGP since Kotlin 2.4.0-Beta2, the JVM '-module-name' is 'org.example:lib'. The compiler derives the
         // '.kotlin_module' entry name from it, replacing the ':' forbidden in file names (KT-82216).
-        ZipFile((result.getTaskOutputPath(":lib:jarJvm") / "lib-jvm.jar").toFile()).use { jar ->
+        (result.getTaskOutputPath(":lib:jarJvm") / "lib-jvm.jar").useZipFile { jar ->
             assertNotNull(
                 jar.getEntry("META-INF/org.example_lib.kotlin_module"),
                 "The jar should contain the .kotlin_module entry derived from the qualified module name, " +
@@ -126,7 +132,7 @@ class KlibNamingTest : CliTestBase() {
         assertEquals("lib-no-group", jsKlibManifest.getProperty("unique_name"))
 
         // without a publishing group, the JVM module name stays bare on all Kotlin versions (like KGP)
-        ZipFile((result.getTaskOutputPath(":lib-no-group:jarJvm") / "lib-no-group-jvm.jar").toFile()).use { jar ->
+        (result.getTaskOutputPath(":lib-no-group:jarJvm") / "lib-no-group-jvm.jar").useZipFile { jar ->
             assertNotNull(
                 jar.getEntry("META-INF/lib-no-group.kotlin_module"),
                 "The jar should contain the .kotlin_module entry named after the bare module name, " +
@@ -161,7 +167,7 @@ class KlibNamingTest : CliTestBase() {
     private fun Path.readKlibManifest(): Properties = if (isDirectory()) {
         Properties().apply { (this@readKlibManifest / "default" / "manifest").inputStream().use { load(it) } }
     } else {
-        ZipFile(toFile()).use { zip ->
+        useZipFile { zip ->
             val manifestEntry = zip.getEntry("default/manifest") ?: error("No 'default/manifest' entry in klib $this")
             Properties().apply { zip.getInputStream(manifestEntry).use { load(it) } }
         }

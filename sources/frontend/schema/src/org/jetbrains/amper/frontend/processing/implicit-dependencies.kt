@@ -81,6 +81,11 @@ private fun kotlinxRpcCoreDependency(kotlinxRpcVersion: TraceableString, depende
     trace = dependencyTrace,
 )
 
+private fun ktorServerRoutingOpenApiDependency(ktorVersion: TraceableString, dependencyTrace: Trace) = MavenDependency(
+    coordinates = coords("io.ktor", "ktor-server-routing-openapi", ktorVersion),
+    trace = dependencyTrace,
+)
+
 private fun ktorBomDependency(ktorVersion: TraceableString, dependencyTrace: Trace): BomDependency = BomDependency(
     coordinates = coords("io.ktor", "ktor-bom", ktorVersion),
     trace = dependencyTrace,
@@ -215,7 +220,7 @@ private fun Fragment.calculateImplicitDependencies(): List<MavenDependencyBase> 
             dependencyTrace = jsPlainObjectsDependencyTrace,
         ))
     }
-    if (settings.kotlin.powerAssert.enabled) {
+    if (settings.kotlin.powerAssert.enabled && settings.kotlin.version.requiresPowerAssertRuntime()) {
         val powerAssertDependencyTrace = TransformedValueTrace(
             description = "because PowerAssert is enabled",
             sourceValue = settings.kotlin.powerAssert.enabledDelegate,
@@ -285,6 +290,15 @@ private fun Fragment.calculateImplicitDependencies(): List<MavenDependencyBase> 
             },
         )
         add(ktorBomDependency(ktorVersion, dependencyTrace = ktorApplyBomTrace))
+    }
+
+    if (settings.ktor.openApi.enabled) {
+        val ktorVersion = settings.ktor.versionDelegate.asTraceableValue()
+        val ktorOpenApiTrace = TransformedValueTrace(
+            description = "because Ktor OpenAPI generation is enabled",
+            sourceValue = settings.ktor.openApi.enabledDelegate,
+        )
+        add(ktorServerRoutingOpenApiDependency(ktorVersion, dependencyTrace = ktorOpenApiTrace))
     }
 
     if (settings.springBoot.enabled && settings.springBoot.applyBom) {

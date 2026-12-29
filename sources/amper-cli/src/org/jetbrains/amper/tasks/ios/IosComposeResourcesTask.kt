@@ -5,13 +5,17 @@
 package org.jetbrains.amper.tasks.ios
 
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.Compilation
+import org.jetbrains.amper.engine.CompilationTaskName
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.LeafFragment
 import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.stdlib.io.path.clean
-import org.jetbrains.amper.tasks.EmptyTaskResult
+import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.TaskOutputRoot
 import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
@@ -19,7 +23,6 @@ import org.jetbrains.amper.tasks.artifacts.Selectors
 import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.compose.MergedPreparedComposeResourcesDirArtifact
 import org.jetbrains.amper.tasks.compose.externalComposeResources
-import org.jetbrains.amper.tasks.compose.kmpResourcesArchives
 import org.jetbrains.amper.tasks.compose.moduleComposeResources
 import org.jetbrains.amper.tasks.compose.packageComposeResources
 import java.nio.file.Path
@@ -31,13 +34,18 @@ import kotlin.io.path.isDirectory
  * Assembles all the required resources to be later packaged into the iOS app.
  */
 class IosComposeResourcesTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     private val leafFragment: LeafFragment,
     private val moduleDependencies: ModuleDependencies,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
     private val userCacheRoot: AmperUserCacheRoot,
-) : ArtifactTaskBase() {
+    private val externalDependencies: TaskDependency<ResolveExternalDependenciesTask.Result>,
+) : ArtifactTaskBase<IosComposeResourcesTask.Result>() {
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     private val dependenciesMerged by Selectors.fromModuleWithDependencies(
         type = MergedPreparedComposeResourcesDirArtifact::class,
         leafFragment = leafFragment,
@@ -46,14 +54,14 @@ class IosComposeResourcesTask(
     )
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): Result {
         val mergedDirs = dependenciesMerged.filter { it.path.isDirectory() }
         val moduleOrigins = mergedDirs.moduleComposeResources()
-        val externalArchives = dependenciesResult.kmpResourcesArchives()
+        val externalArchives = externalDependencies.result.kmpResourcesArchives
         val outputPath = taskOutputRoot.path / "merged"
         if (mergedDirs.isEmpty() && externalArchives.isEmpty()) {
             outputPath.deleteRecursively()
-            return EmptyTaskResult
+            return Result(composeResourcesDirectory = null)
         }
 
         incrementalCache.execute(
@@ -74,6 +82,12 @@ class IosComposeResourcesTask(
     }
 
     class Result(
-        val composeResourcesDirectory: Path,
+        val composeResourcesDirectory: Path?,
     ) : TaskResult
+
+    class Name(compilation: Compilation) : CompilationTaskName<Result>(
+        compilation = compilation,
+        internalName = "prepareComposeResourcesForIos",
+        operationMoniker = "preparing Compose resources for iOS",
+    )
 }

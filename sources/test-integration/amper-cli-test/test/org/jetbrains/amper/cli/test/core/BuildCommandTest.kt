@@ -17,6 +17,8 @@ import org.jetbrains.amper.cli.test.utils.withTelemetrySpans
 import org.jetbrains.amper.frontend.schema.MinVersions
 import org.jetbrains.amper.test.AmperCliResult
 import org.jetbrains.amper.test.MacOnly
+import org.jetbrains.amper.test.MacOrLinuxOnly
+import org.jetbrains.amper.test.WindowsOnly
 import org.jetbrains.amper.test.assertEqualsWithDiff
 import org.jetbrains.amper.test.spans.assertEachKotlinNativeCompilationSpan
 import org.jetbrains.amper.test.spans.assertSingleKotlinCompilation
@@ -48,6 +50,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
 
 @ParameterizedTest(name = "{displayName}; jps={0}")
 @ValueSource(booleans = [true, false])
@@ -79,11 +82,71 @@ class AmperBuildTest : CliTestBase() {
         }
     }
 
+    // KTC-5893
+    @Test
+    fun `build fails when the selected module does not support the selected platform`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("multiplatform-input"),
+            "build", "-m", "jvm-app", "-p", "linuxX64",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+        result.assertStderrContains(
+            """
+            ERROR: Requested module(s) do not support the requested platform(s).
+
+            Requested modules: jvm-app
+            Requested unsupported platforms: linuxX64
+            Platforms supported by all requested modules: jvm
+            """.trimIndent()
+        )
+    }
+
+    // KTC-5893
+    @Test
+    fun `build fails when the selected modules do not support the selected platforms`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("multiplatform-input"),
+            "build", "-m", "shared", "-m", "jvm-app", "-p", "linuxX64", "-p", "mingwX64",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+        result.assertStderrContains(
+            """
+            ERROR: Requested module(s) do not support the requested platform(s).
+
+            Requested modules: jvm-app shared
+            Requested unsupported platforms: linuxX64 mingwX64
+            Platforms supported by all requested modules: jvm
+            """.trimIndent()
+        )
+    }
+
+    // KTC-5893
+    @Test
+    fun `build fails when no selected module supports the selected platform and the modules share no platforms`() = runSlowTest {
+        val result = runCli(
+            projectDir = testProject("multiplatform-input"),
+            "build", "-m", "jvm-app", "-m", "macos-app", "-p", "linuxX64",
+            expectedExitCode = 1,
+            assertEmptyStdErr = false,
+        )
+        result.assertStderrContains(
+            """
+            ERROR: Requested module(s) do not support the requested platform(s).
+
+            Requested modules: jvm-app macos-app
+            Requested unsupported platforms: linuxX64
+            Platforms supported by all requested modules: none
+            """.trimIndent()
+        )
+    }
+
     // KTC-5395
     @Test
     fun `internal declarations are accessible in native test source sets`() = runSlowTest {
         runCli(
-            projectDir = testProject("ktc-5395"),
+            projectDir = testProject("simple-mp-test"),
             "build", "--platform=linuxX64",
         )
     }
@@ -238,6 +301,59 @@ class AmperBuildTest : CliTestBase() {
         runCli(projectDir = projectDir, "build")
         assertEquals(61 /* for Java 17 */, majorClassVersion(worldClass), "Classes should be recompiled to bytecode 17 (major version 61)")
     }
+
+    // KTC-6080
+    @Test
+    @WindowsOnly
+    fun `build cache copied from macOS`() = runSlowTest {
+        assertBuildWithCorruptedCache(corruptedPath = "/Users/someone/project/build")
+    }
+
+    // KTC-6080
+    @Test
+    @MacOrLinuxOnly
+    fun `build cache copied from Windows`() = runSlowTest {
+        assertBuildWithCorruptedCache(corruptedPath = """C:\Users\someone\project\build""")
+    }
+
+    // KTC-6080
+    @Test
+    fun `build cache with relative paths`() = runSlowTest {
+        assertBuildWithCorruptedCache(corruptedPath = "./relative/build")
+    }
+
+    /**
+     * Builds the project, replaces its build directory in the incremental state files with the given [corruptedPath],
+     * and checks the next build.
+     *
+     * If the [corruptedPath] is absolute on the current OS (e.g. macOS <-> Linux), the cache is just invalidated and the
+     * build succeeds. Otherwise, the corrupted cache is reported as a user error.
+     */
+    private suspend fun assertBuildWithCorruptedCache(corruptedPath: String) {
+        val projectDir = testProject("jvm-default-compiler-settings")
+        val buildDir = runCli(projectDir = projectDir, "build").buildDir
+        replacePathInStateFiles(buildDir, originalPath = buildDir.pathString, corruptedPath = corruptedPath)
+        val result = runCli(projectDir = projectDir, "build", expectedExitCode = 1, assertEmptyStdErr = false)
+        result.assertStderrContains("The build cache seems to have been moved or copied from another OS")
+    }
+
+    /**
+     * Replaces the [originalPath] prefix of the paths recorded in the incremental state files with [corruptedPath].
+     *
+     * The state files are JSON, so both paths are JSON-escaped (e.g. backslashes in Windows paths) before replacing.
+     */
+    private fun replacePathInStateFiles(buildDir: Path, originalPath: String, corruptedPath: String) {
+        (buildDir / "incremental.state").listDirectoryEntries().forEach { stateFile ->
+            stateFile.writeText(
+                stateFile.readText().replace(
+                    originalPath.jsonEscaped(),
+                    corruptedPath.jsonEscaped(),
+                )
+            )
+        }
+    }
+
+    private fun String.jsonEscaped(): String = Json.encodeToString(this).removeSurrounding("\"")
 
     @Test
     fun `incremental jvm build restores deleted output class files`() = runSlowTest {
@@ -603,6 +719,51 @@ class AmperBuildTest : CliTestBase() {
             wasmFile.exists()
         }
     }
+
+    // KTC-6203
+    @Test
+    fun `js app build links js executable`() = runSlowTest {
+        val result = runCli(projectDir = testProject("js-app"), "build")
+
+        val entryFile = result.jsAppDebugOutputDir / "js-app.mjs"
+        assertTrue(entryFile.exists(), "'build' must link the js/app executable, but $entryFile was not found")
+    }
+
+    // KTC-6203
+    @Test
+    fun `js app rebuild after a source change keeps the entry file name`() = runSlowTest {
+        val projectDir = testProject("js-app")
+        runCli(projectDir = projectDir, "build")
+
+        val mainFile = projectDir / "src/main.kt"
+        mainFile.writeText(mainFile.readText().replace("Hello, world!", "Hello, edited!"))
+        val result = runCli(projectDir = projectDir, "build")
+
+        val outputDir = result.jsAppDebugOutputDir
+        assertTrue(
+            (outputDir / "js-app.mjs").exists(),
+            "js-app.mjs must still be there after a rebuild, but only found ${outputDir.listDirectoryEntries().map { it.name }}",
+        )
+        assertTrue(
+            outputDir.walk().any { it.name == "main.mjs" && "Hello, edited!" in it.readText() },
+            "The rebuilt executable must contain the updated code",
+        )
+    }
+
+    @Test
+    fun `js app without sources fails with a readable error`() = runSlowTest {
+        val projectDir = newEmptyProjectDir(setupWrappers = true)
+        (projectDir / "module.yaml").writeText("product: js/app")
+
+        val result = runCli(projectDir = projectDir, "build", expectedExitCode = 1, assertEmptyStdErr = false)
+
+        result.assertStderrContains(
+            "Unable to link JS application: there are no sources in fragments [common, js, web] of module 'new'."
+        )
+    }
+
+    private val AmperCliResult.jsAppDebugOutputDir: Path
+        get() = buildDir / "artifacts/CompiledWebArtifact/js-appjsdebug/kotlin-output"
 
     // JIC doesn't have the same lowest JDK, so this is not redundant with the other "lowest JDK for JVM" test
     @Test

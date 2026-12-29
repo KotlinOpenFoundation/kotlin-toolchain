@@ -4,6 +4,8 @@
 
 package org.jetbrains.amper.dependency.resolution
 
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.test.TestScope
 import org.intellij.lang.annotations.Language
@@ -19,9 +21,13 @@ import org.jetbrains.amper.test.runTestRespectingDelays
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.fail
 import org.opentest4j.AssertionFailedError
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.util.*
+import java.util.concurrent.Executors
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.coroutines.CoroutineContext
@@ -30,7 +36,9 @@ import kotlin.io.path.Path
 import kotlin.io.path.createFile
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.io.path.writeLines
 import kotlin.io.path.writeText
@@ -264,7 +272,7 @@ abstract class BaseDRTest {
             .flatMap {
                 it.dependency.files(withSources) + it.dependency.kmpResourcesFiles
             }
-            .mapNotNull { file -> file.path?.let { file to it } }
+            .mapNotNull { file -> file.resolvedPath?.let { file to it } }
             .sortedBy { it.second.name }
             .distinctBy { it.second }
             .toSet()
@@ -312,7 +320,7 @@ abstract class BaseDRTest {
         verifyMessages: Boolean,
         filterMessages: List<Message>.() -> List<Message>
     ) {
-        Resolver().downloadDependencies(root, withSources)
+        Resolver().downloadDependencies(root, downloadSources = withSources)
         if (verifyMessages) {
             root.verifyMessages(filterMessages)
         }
@@ -331,6 +339,15 @@ abstract class BaseDRTest {
             MavenRepository("https://cache-redirector.jetbrains.com/maven.pkg.jetbrains.space/public/p/compose/dev")
         internal val REDIRECTOR_JETBRAINS_KPM_PUBLIC =
             MavenRepository("https://cache-redirector.jetbrains.com/packages.jetbrains.team/maven/p/kpm/public")
+
+        /**
+         * A local copy of the IntelliJ snapshots repository ([REDIRECTOR_INTELLIJ_SNAPSHOTS]) with the published pom of
+         *  `com.jetbrains.intellij.platform:core-impl`.
+         *
+         * Like the original repository, the copy doesn't have maven-metadata.xml.
+         * (the original repository removes old SNAPSHOT versions, so the tests use the copy that never go away).
+         */
+        internal val INTELLIJ_SNAPSHOTS_LOCAL_COPY: Path = Path("testData/intellijSnapshots")
 
         internal val MAVEN_LOCAL = MavenLocal
 
@@ -399,7 +416,7 @@ abstract class BaseDRTest {
             diagnostic: SimpleDiagnosticDescriptor,
             severity: Severity = diagnostic.defaultSeverity,
             transitively: Boolean = false
-        ) {
+        ): Message {
             val nodes = if (transitively) root.distinctBfsSequence() else sequenceOf(root)
             val messages = nodes.flatMap{ node -> node.children.flatMap { it.messages.defaultFilterMessages() } }
             val message = messages.singleOrNull()
@@ -414,6 +431,7 @@ abstract class BaseDRTest {
                 message.severity,
                 "Unexpected severity of the error message"
             )
+            return message
         }
     }
 
@@ -435,6 +453,65 @@ abstract class BaseDRTest {
     private fun StringBuilder.ensureEndsWith(suffix: String = "/"): StringBuilder {
         if (!endsWith(suffix)) append(suffix)
         return this
+    }
+
+    protected fun ByteArray.sha1(): String =
+        MessageDigest.getInstance("SHA-1").digest(this).joinToString("") { "%02x".format(it) }
+
+    /**
+     * Runs [block] against a repository served by a local HTTP server, which answers every request with [handler].
+     */
+    protected suspend fun <T> withRepository(
+        handler: (HttpExchange) -> Unit,
+        block: suspend (MavenRepository) -> T,
+    ): T {
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 10)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/") { exchange ->
+            try {
+                handler(exchange)
+            } finally {
+                exchange.close()
+            }
+        }
+        server.start()
+        try {
+            return block(MavenRepository("http://127.0.0.1:${server.address.port}"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    /**
+     * Returns a [withRepository] handler that serves the files of given [root] directory,
+     * which should have valid Maven repository layout.
+     *
+     * jars from repositories are not served (since it is not a god idea to store those in git),
+     * instead a stub jar for each pom found in the repo is served (together with its SHA-1 checksum),
+     * so [root] doesn't need jar or checksum files to be used in case returning ANY jar is OK for a test purposes.
+     */
+    protected fun serveRepositoryCopy(root: Path): (HttpExchange) -> Unit = { exchange ->
+        val content = root.repositoryFileContent(exchange.requestURI.path.removePrefix("/"))
+        when {
+            content == null -> exchange.sendResponseHeaders(404, -1)
+            exchange.requestMethod == "HEAD" -> exchange.sendResponseHeaders(200, -1)
+            else -> {
+                exchange.sendResponseHeaders(200, content.size.toLong())
+                exchange.responseBody.write(content)
+            }
+        }
+    }
+
+    private fun Path.repositoryFileContent(relativePath: String): ByteArray? {
+        val file = resolve(relativePath)
+        if (file.isRegularFile()) return file.readBytes()
+        if (relativePath.endsWith(".sha1")) {
+            return repositoryFileContent(relativePath.removeSuffix(".sha1"))?.sha1()?.toByteArray()
+        }
+        if (relativePath.endsWith(".jar") && resolve(relativePath.removeSuffix(".jar") + ".pom").isRegularFile()) {
+            return "stub jar".toByteArray()
+        }
+        return null
     }
 
     protected fun computeHash(algorithm: String, data: ByteArray): Hasher {

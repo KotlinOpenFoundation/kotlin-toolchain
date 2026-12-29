@@ -27,7 +27,7 @@
       "files": [
         {
           "name": "library-wasmJsMain-1.0.0.klib",
-          "url": "library-wasmjs-1.0.0.klib",
+          "url": "library-wasm-js-1.0.0.klib",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",
@@ -50,28 +50,28 @@
           "group": "org.jetbrains.kotlin",
           "module": "kotlin-stdlib",
           "version": {
-            "requires": "2.4.20"
+            "requires": "2.5.0"
           }
         },
         {
           "group": "org.jetbrains.compose.runtime",
           "module": "runtime",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         },
         {
           "group": "org.jetbrains.compose.components",
           "module": "components-resources",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         }
       ],
       "files": [
         {
           "name": "library-wasmJsMain-1.0.0.klib",
-          "url": "library-wasmjs-1.0.0.klib",
+          "url": "library-wasm-js-1.0.0.klib",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",
@@ -96,28 +96,28 @@
           "group": "org.jetbrains.kotlin",
           "module": "kotlin-stdlib",
           "version": {
-            "requires": "2.4.20"
+            "requires": "2.5.0"
           }
         },
         {
           "group": "org.jetbrains.compose.runtime",
           "module": "runtime",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         },
         {
           "group": "org.jetbrains.compose.components",
           "module": "components-resources",
           "version": {
-            "requires": "1.12.1"
+            "requires": "1.13.0"
           }
         }
       ],
       "files": [
         {
           "name": "library-1.0.0.kotlin_resources.zip",
-          "url": "library-wasmjs-1.0.0-kotlin_resources.kotlin_resources.zip",
+          "url": "library-wasm-js-1.0.0-kotlin_resources.kotlin_resources.zip",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",

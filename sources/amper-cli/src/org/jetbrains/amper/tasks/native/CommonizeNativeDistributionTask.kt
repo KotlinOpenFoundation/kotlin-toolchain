@@ -13,9 +13,12 @@ import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.compilation.KotlinArtifactsDownloader
 import org.jetbrains.amper.compilation.KotlinNativeCompiler
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ProjectTaskName
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.Model
 import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.isDescendantOf
@@ -26,8 +29,8 @@ import org.jetbrains.amper.processes.ArgsMode
 import org.jetbrains.amper.processes.LoggingProcessOutputListener
 import org.jetbrains.amper.processes.output.ProcessOutputMode
 import org.jetbrains.amper.processes.runJava
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.tasks.EmptyTaskResult
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.telemetry.setListAttribute
 import org.jetbrains.amper.telemetry.spanBuilder
 import org.jetbrains.amper.telemetry.use
@@ -38,27 +41,28 @@ import kotlin.io.path.absolutePathString
 /**
  * Commonizer task that is used solely for IDE import.
  */
-class CommonizeNativeDistributionTask(
+internal class CommonizeNativeDistributionTask(
     private val model: Model,
     private val userCacheRoot: AmperUserCacheRoot,
     private val tempRoot: AmperProjectTempRoot,
     private val incrementalCache: IncrementalCache,
     private val processRunner: ProcessRunner,
-) : Task {
-    companion object {
-        val TASK_NAME = TaskName("commonizeNativeDistribution", "commonize native distribution")
-    }
+    private val nativeCompilers: Map<KotlinVersion, TaskDependency<ProvideKotlinNativeCompilerTask.Result>>,
+) : Task<EmptyTaskResult> {
 
-    override val taskName = TASK_NAME
+    override val taskName: Name = Name
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.CpuIntensive
 
     private val kotlinDownloader = KotlinArtifactsDownloader(userCacheRoot, incrementalCache)
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult {
+    override suspend fun run(): EmptyTaskResult {
         val sharedPlatformSetsByKotlinVersion = model.nativePlatformSetsToCommonizeByKotlinVersion()
         coroutineScope {
             sharedPlatformSetsByKotlinVersion.forEach { [kotlinVersion, sharedPlatformSets] ->
-                val compiler = dependenciesResult.requireKotlinNativeCompiler(kotlinVersion)
+                val compiler = nativeCompilers.getValue(kotlinVersion).result.compiler
                 launch {
                     commonize(kotlinVersion, sharedPlatformSets, compiler)
                 }
@@ -117,6 +121,8 @@ class CommonizeNativeDistributionTask(
                 }
         }
     }
+
+    object Name : ProjectTaskName<EmptyTaskResult>("commonizeNativeDistribution", "commonize native distribution")
 
     private val logger = LoggerFactory.getLogger(javaClass)
 }

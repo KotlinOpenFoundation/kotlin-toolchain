@@ -6,7 +6,6 @@ package org.jetbrains.amper.tasks
 
 import io.opentelemetry.api.GlobalOpenTelemetry
 import org.jetbrains.amper.cli.context.ProjectCliContext
-import org.jetbrains.amper.dependency.resolution.ResolutionScope
 import org.jetbrains.amper.engine.TaskGraph
 import org.jetbrains.amper.engine.TaskGraphBuilder
 import org.jetbrains.amper.engine.TaskName
@@ -26,7 +25,7 @@ import org.jetbrains.amper.tasks.ios.setupIosTasks
 import org.jetbrains.amper.tasks.java.setupJavaAnnotationProcessingTasks
 import org.jetbrains.amper.tasks.js.setupJsTasks
 import org.jetbrains.amper.tasks.jvm.ProvideJdkTask
-import org.jetbrains.amper.tasks.jvm.provideJdkTaskName
+import org.jetbrains.amper.tasks.jvm.ProvideKotlinToolchainsTask
 import org.jetbrains.amper.tasks.jvm.setupJvmTasks
 import org.jetbrains.amper.tasks.ksp.setupKspTasks
 import org.jetbrains.amper.tasks.maven.setupMavenCompatibilityTasks
@@ -40,16 +39,6 @@ import org.jetbrains.amper.util.BuildType
 data class ModuleSequenceCtx(
     val module: AmperModule,
     val moduleDependencies: ModuleDependencies,
-    val platform: Platform = Platform.COMMON,
-    val isTest: Boolean = false,
-    val buildType: BuildType = BuildType.Debug,
-)
-
-data class ModuleDependencySequenceCtx(
-    val module: AmperModule,
-    val dependencyReason: ResolutionScope,
-    val dependsOn: AmperModule,
-    // For decomposing declarations.
     val platform: Platform = Platform.COMMON,
     val isTest: Boolean = false,
     val buildType: BuildType = BuildType.Debug,
@@ -69,7 +58,7 @@ class ProjectTasksBuilder(
 
     fun build(): TaskGraph {
         setupJdkTasks()
-        setupKotlinNativeCompilerTasks()
+        setupKotlinCompilerProvisioningTasks()
         setupCommonTasks(moduleDependenciesMap)
         setupJvmTasks(moduleDependenciesMap)
         setupMavenCompatibilityTasks()
@@ -84,7 +73,6 @@ class ProjectTasksBuilder(
         setupJavaAnnotationProcessingTasks()
         setupComposeTasks()
         setupAmperPluginTasks()
-        setupCustomTaskDependencies()
         setupTasksFromPlugins(moduleDependenciesMap)
         return tasks.build()
     }
@@ -95,18 +83,42 @@ class ProjectTasksBuilder(
     private fun setupJdkTasks() {
         allFragments()
             .map { it.settings.jvm.jdk }
-            .distinctBy { provideJdkTaskName(it).id }
-            .forEach { tasks.registerTask(ProvideJdkTask(jdkSettings = it, jdkProvider = context.jdkProvider)) }
+            .distinctBy { ProvideJdkTask.Name(it).id }
+            .forEach { jdkSettings ->
+                tasks.registerTask {
+                    ProvideJdkTask(jdkSettings = jdkSettings, jdkProvider = context.jdkProvider)
+                }
+            }
     }
 
-    private fun setupKotlinNativeCompilerTasks() {
+    private fun setupKotlinCompilerProvisioningTasks() {
+        tasks.registerTask {
+            ProvideKotlinCompilerRuntimeTask(context.jdkProvider)
+        }
         allFragments()
             .map { it.settings.kotlin.version }
             .distinct()
             .forEach { kotlinVersion ->
-                tasks.registerTask(
-                    ProvideKotlinNativeCompilerTask(kotlinVersion, context.userCacheRoot, context.jdkProvider)
-                )
+                // We don't bother looking at platforms;
+                // some tasks may be unused if there is no matching fragment for this version.
+                tasks.registerTask {
+                    ProvideKotlinNativeCompilerTask(
+                        kotlinVersion = kotlinVersion,
+                        userCacheRoot = context.userCacheRoot,
+                        compilerRuntime = dependOn(ProvideKotlinCompilerRuntimeTask.Name),
+                    )
+                }
+                tasks.registerTask {
+                    ProvideKotlinToolchainsTask(kotlinVersion, context.userCacheRoot, context.incrementalCache)
+                }
+                tasks.registerTask {
+                    ProvideEmbeddableKotlinCompilerTask(
+                        version = kotlinVersion,
+                        userCacheRoot = context.userCacheRoot,
+                        incrementalCache = context.incrementalCache,
+                        compilerRuntime = dependOn(ProvideKotlinCompilerRuntimeTask.Name),
+                    )
+                }
             }
     }
 
@@ -138,25 +150,6 @@ class ProjectTasksBuilder(
 
     inline fun <T> Sequence<T>.withEach(block: T.() -> Unit) = forEach(block)
 
-    fun Sequence<ModuleSequenceCtx>.selectModuleDependencies(
-        dependencyReason: ResolutionScope,
-    ): Sequence<ModuleDependencySequenceCtx> = flatMap { ctx ->
-        ctx.moduleDependencies.getModuleDependencies(
-            ctx.isTest,
-            ctx.platform,
-            dependencyReason,
-        ).map {
-            ModuleDependencySequenceCtx(
-                module = ctx.module,
-                dependencyReason = dependencyReason,
-                dependsOn = it,
-                platform = ctx.platform,
-                isTest = ctx.isTest,
-                buildType = ctx.buildType,
-            )
-        }
-    }
-
     companion object {
 
         internal val Boolean.testSuffix: String
@@ -167,7 +160,7 @@ class ProjectTasksBuilder(
          * All interaction between tasks should be around passing typed value in TaskResult inheritor,
          * task properties, or module properties
          */
-        fun ProjectCliContext.getTaskOutputPath(taskName: TaskName): TaskOutputRoot =
+        fun ProjectCliContext.getTaskOutputPath(taskName: TaskName<TaskResult>): TaskOutputRoot =
             TaskOutputRoot(path = projectContext.getTaskOutputRoot(taskName.id))
     }
 }

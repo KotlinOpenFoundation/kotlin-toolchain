@@ -12,8 +12,11 @@ import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
 import org.jetbrains.amper.cli.telemetry.setAmperModule
 import org.jetbrains.amper.cli.userReadableError
 import org.jetbrains.amper.core.AmperUserCacheRoot
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.XcodebuildTaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.LeafFragment
 import org.jetbrains.amper.frontend.Platform
@@ -21,10 +24,10 @@ import org.jetbrains.amper.frontend.schema.KotlinVersion
 import org.jetbrains.amper.incrementalcache.IncrementalCache
 import org.jetbrains.amper.incrementalcache.executeForFiles
 import org.jetbrains.amper.processes.runProcess
+import org.jetbrains.amper.stdlib.collections.joinToString
 import org.jetbrains.amper.swiftpm.swiftPMJson
 import org.jetbrains.amper.tasks.EmptyTaskResult
 import org.jetbrains.amper.tasks.TaskOutputRoot
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.artifacts.ArtifactTaskBase
 import org.jetbrains.amper.tasks.artifacts.CinteropDefFileArtifact
 import org.jetbrains.amper.tasks.artifacts.api.Artifact
@@ -33,8 +36,8 @@ import org.jetbrains.amper.tasks.artifacts.api.ArtifactType
 import org.jetbrains.amper.tasks.artifacts.api.Quantifier
 import org.jetbrains.amper.tasks.ios.XCRUN_EXECUTABLE
 import org.jetbrains.amper.tasks.ios.XcodeEnvironment
+import org.jetbrains.amper.tasks.ios.XcodeEnvironmentTask
 import org.jetbrains.amper.tasks.ios.runXcodebuildWithLogParsing
-import org.jetbrains.amper.tasks.ios.xcodeEnvironment
 import org.jetbrains.amper.tasks.native.NativeCInteropGenerateKlibTask
 import org.jetbrains.amper.tasks.native.swiftpm.GenerateSwiftPMImportPackageTask.Companion.SYNTHETIC_IMPORT_DYLIB
 import org.jetbrains.amper.tasks.native.swiftpm.GenerateSwiftPMImportPackageTask.Companion.SYNTHETIC_IMPORT_TARGET_MAGIC_NAME
@@ -80,11 +83,16 @@ internal class SwiftPMImportTask(
     val targetFragments: Set<LeafFragment>,
     private val taskOutputRoot: TaskOutputRoot,
     private val incrementalCache: IncrementalCache,
-    override val taskName: TaskName,
     private val buildOutputRoot: AmperBuildOutputRoot,
     private val userCacheRoot: AmperUserCacheRoot,
     private val terminal: Terminal,
-): ArtifactTaskBase() {
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+) : ArtifactTaskBase<EmptyTaskResult>() {
+    override val taskName: Name = Name(module, platform)
+
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     // FIXME: Also output def file per platform?
     private fun defFileOutputPath(leafFragment: LeafFragment) = taskOutputRoot.path.resolve("${leafFragment.name}/${module.userReadableName}_swiftPMImport.def")
     private fun linkerArgumentsOutputPath(leafPlatform: Platform) = taskOutputRoot.path.resolve("${leafPlatform.name}/linkerDump")
@@ -264,8 +272,8 @@ internal class SwiftPMImportTask(
     }
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): TaskResult = context(
-        dependenciesResult.xcodeEnvironment(),
+    override suspend fun run(): EmptyTaskResult = context(
+        xcodeEnvironmentDependency.result.environment,
     ) {
         if (!fetchedPackage.path.exists()) {
             produces.forEach {
@@ -304,4 +312,11 @@ internal class SwiftPMImportTask(
     }
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    class Name(module: AmperModule, platform: XcodebuildPlatform) : XcodebuildTaskName<EmptyTaskResult>(
+        module = module,
+        platform = platform,
+        internalName = "swiftPMImport",
+        operationMoniker = "Importing SwiftPM dependencies",
+    )
 }

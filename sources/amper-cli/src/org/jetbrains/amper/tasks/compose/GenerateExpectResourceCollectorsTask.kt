@@ -5,6 +5,7 @@
 package org.jetbrains.amper.tasks.compose
 
 import org.jetbrains.amper.cli.context.AmperBuildOutputRoot
+import org.jetbrains.amper.engine.ExecutionPool
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.aomBuilder.composeResourcesGeneratedCollectorsPath
@@ -26,6 +27,9 @@ class GenerateExpectResourceCollectorsTask(
     shouldGenerateCode: Boolean,
     resClassName: String,
 ) : PureArtifactTaskBase(buildOutputRoot, incrementalCache, "compose resources > generating code > `expect` collectors") {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     private val packageName by extraInput(packageName)
     private val makeAccessorsPublic by extraInput(makeAccessorsPublic)
     private val shouldGenerateCode by extraInput(shouldGenerateCode)
@@ -37,7 +41,7 @@ class GenerateExpectResourceCollectorsTask(
         conventionPath = rootFragment.composeResourcesGeneratedCollectorsPath(buildOutputRoot.path),
     )
 
-    override suspend fun run(executionContext: TaskGraphExecutionContext) {
+    override suspend fun runIncrementally(executionContext: TaskGraphExecutionContext) {
         if (shouldGenerateCode) {
             generateExpectResourceCollectors(
                 packageName = packageName,

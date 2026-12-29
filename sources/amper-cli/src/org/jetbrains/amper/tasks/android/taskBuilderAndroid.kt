@@ -7,7 +7,9 @@ package org.jetbrains.amper.tasks.android
 import com.android.prefs.AndroidLocationsSingleton
 import org.jetbrains.amper.android.sdk.provisioning.AndroidSdkPackageRequest
 import org.jetbrains.amper.android.sdk.provisioning.AndroidSdkProvider
+import org.jetbrains.amper.compilation.singleLeafFragment
 import org.jetbrains.amper.dependency.resolution.ResolutionScope
+import org.jetbrains.amper.engine.Compilation
 import org.jetbrains.amper.engine.TaskGraphBuilder
 import org.jetbrains.amper.engine.TaskName
 import org.jetbrains.amper.frontend.AmperModule
@@ -16,66 +18,75 @@ import org.jetbrains.amper.frontend.Platform
 import org.jetbrains.amper.frontend.dr.resolver.ModuleDependencies
 import org.jetbrains.amper.frontend.jdkSettings
 import org.jetbrains.amper.frontend.schema.ProductType
+import org.jetbrains.amper.frontend.schema.enabled
 import org.jetbrains.amper.frontend.testJdkSettings
 import org.jetbrains.amper.system.info.Arch
-import org.jetbrains.amper.tasks.CommonTaskType
+import org.jetbrains.amper.tasks.ClasspathProvider
+import org.jetbrains.amper.tasks.DownloadCompilerPluginsTask
 import org.jetbrains.amper.tasks.ModuleSequenceCtx
 import org.jetbrains.amper.tasks.ProjectTasksBuilder
 import org.jetbrains.amper.tasks.ProjectTasksBuilder.Companion.getTaskOutputPath
-import org.jetbrains.amper.tasks.TaskNameFactory
+import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
 import org.jetbrains.amper.tasks.compose.isComposeEnabledFor
 import org.jetbrains.amper.tasks.getModuleDependencies
-import org.jetbrains.amper.tasks.getTaskName
+import org.jetbrains.amper.tasks.java.JavaAnnotationProcessorClasspathTask
 import org.jetbrains.amper.tasks.jvm.JvmClassesJarTask
 import org.jetbrains.amper.tasks.jvm.JvmCompileTask
 import org.jetbrains.amper.tasks.jvm.JvmRuntimeClasspathTask
 import org.jetbrains.amper.tasks.jvm.JvmTestTask
-import org.jetbrains.amper.tasks.jvm.provideJdkTaskName
+import org.jetbrains.amper.tasks.jvm.ProvideJdkTask
+import org.jetbrains.amper.tasks.jvm.ProvideKotlinToolchainsTask
+import org.jetbrains.amper.tasks.ksp.KspTask
 import org.jetbrains.amper.util.BuildType
 
 fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule, ModuleDependencies>) {
-    val androidSdkPath = context.androidHomeRoot.path
-    val androidSdkProvider = context.androidSdkProvider
+    // Accessing the Android SDK can fail (e.g. because ANDROID_HOME points to a broken location),
+    // so projects without Android modules must not pay for it. We can also save a little bit of time with this.
+    val hasAndroidModules = allModules().alsoPlatforms(Platform.ANDROID).any()
+    if (!hasAndroidModules) {
+        return
+    }
+
     val needDefaultSystemImage = runSettings.deviceId == null
 
-    val hasAndroidModules = allModules().alsoPlatforms(Platform.ANDROID).any()
-    if (hasAndroidModules) {
-        tasks.registerTask(
-            GetAndroidPlatformFileFromPackageTask(
-                AndroidSdkPackageRequest.CommandLineTools("latest"),
-                androidSdkProvider = androidSdkProvider,
-                taskName = AndroidGlobalTaskType.InstallCmdlineTools,
-            )
+    tasks.registerTask {
+        InstallGradleDistributionTask(context.userCacheRoot)
+    }
+    tasks.registerTask {
+        GetAndroidPlatformFileFromPackageTask(
+            AndroidSdkPackageRequest.CommandLineTools("latest"),
+            androidSdkProvider = context.androidSdkProvider,
+            taskName = GetAndroidPlatformFileFromPackageTask.InstallCmdlineToolsTaskName,
         )
-        tasks.registerTask(
-            task = GetAndroidPlatformFileFromPackageTask(
-                packageRequest = AndroidSdkPackageRequest.Emulator,
-                androidSdkProvider = androidSdkProvider,
-                taskName = AndroidGlobalTaskType.InstallEmulator
-            ),
+    }
+    tasks.registerTask {
+        GetAndroidPlatformFileFromPackageTask(
+            packageRequest = AndroidSdkPackageRequest.Emulator,
+            androidSdkProvider = context.androidSdkProvider,
+            taskName = GetAndroidPlatformFileFromPackageTask.InstallEmulatorTaskName,
         )
-        tasks.registerTask(
-            GetAndroidPlatformFileFromPackageTask(
-                packageRequest = AndroidSdkPackageRequest.PlatformTools,
-                androidSdkProvider = androidSdkProvider,
-                taskName = AndroidGlobalTaskType.InstallPlatformTools
-            ),
+    }
+    tasks.registerTask {
+        GetAndroidPlatformFileFromPackageTask(
+            packageRequest = AndroidSdkPackageRequest.PlatformTools,
+            androidSdkProvider = context.androidSdkProvider,
+            taskName = GetAndroidPlatformFileFromPackageTask.InstallPlatformToolsTaskName,
         )
     }
 
     allModules().alsoPlatforms(Platform.ANDROID)
         .alsoTests()
         .withEach {
-            tasks.setupAndroidPlatformTask(module, androidSdkProvider, isTest)
+            tasks.setupAndroidPlatformTask(module, context.androidSdkProvider, isTest)
         }
 
     allModules().alsoPlatforms(Platform.ANDROID)
         .filterModuleType { it != ProductType.KMP_LIB }
         .alsoTests()
         .withEach {
-            tasks.setupDownloadBuildToolsTask(module, androidSdkProvider, isTest)
+            tasks.setupDownloadBuildToolsTask(module, context.androidSdkProvider, isTest)
             if (needDefaultSystemImage) {
-                tasks.setupDownloadSystemImageTask(module, androidSdkProvider, isTest)
+                tasks.setupDownloadSystemImageTask(module, context.androidSdkProvider, isTest)
             }
         }
 
@@ -86,31 +97,30 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         .withEach {
             val fragments = module.fragments.filter { it.isTest == isTest && it.platforms.contains(platform) }
 
-            val prepareTaskName = AndroidModuleTaskType.Prepare.getTaskName(
-                module, platform, isTest, buildType,
-            )
-            tasks.registerTask(
-                task = AndroidPrepareTask(
+            val prepareTaskName = AndroidPrepareTask.Name(Compilation(module, platform, isTest, buildType))
+            tasks.registerTask {
+                val _ = dependOn(GetAndroidPlatformFileFromPackageTask.InstallBuildToolsTaskName(Compilation(module, platform, isTest)))
+                val _ = dependOn(GetAndroidPlatformFileFromPackageTask.InstallCmdlineToolsTaskName)
+                val _ = dependOn(GetAndroidPlatformFileFromPackageTask.InstallPlatformToolsTaskName)
+                AndroidPrepareTask(
                     taskName = prepareTaskName,
                     module = module,
                     buildType = buildType,
                     incrementalCache = context.incrementalCache,
-                    androidSdkPath = androidSdkPath,
+                    androidSdkPath = context.androidHomeRoot.path,
                     fragments = fragments,
                     projectRoot = context.projectRoot,
                     userCacheRoot = context.userCacheRoot,
                     taskOutputRoot = context.getTaskOutputPath(prepareTaskName),
                     buildLogsRoot = context.currentLogsRoot,
-                ),
-                dependsOn = listOf(
-                    AndroidModuleTaskType.InstallBuildTools.getTaskName(module, platform, isTest),
-                    AndroidGlobalTaskType.InstallCmdlineTools,
-                    AndroidGlobalTaskType.InstallPlatformTools,
-                    AndroidModuleTaskType.InstallPlatform.getTaskName(module, platform, isTest),
-                    CommonTaskType.Dependencies.getTaskName(module, platform, isTest),
-                    provideJdkTaskName(module.jdkSettings),
+                    classpathElements = [
+                        dependOn(GetAndroidPlatformJarTask.Name(Compilation(module, platform, isTest))),
+                        dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest))),
+                    ],
+                    jdkDependency = dependOn(ProvideJdkTask.Name(module.jdkSettings)),
+                    gradleDistributionDependency = dependOn(InstallGradleDistributionTask.TaskName),
                 )
-            )
+            }
         }
 
     allModules().alsoPlatforms(Platform.ANDROID)
@@ -118,28 +128,26 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         // no `alsoTests()` here - we do the unit testing ourselves, no need to build anything with Gradle for that.
         .alsoBuildTypes()
         .withEach {
-            val taskName = AndroidModuleTaskType.Build.getTaskName(
-                module, platform, isTest, buildType,
-            )
-            tasks.registerTask(
-                task = AndroidBuildTask(
+            val taskName = AndroidBuildTask.Name(Compilation(module, platform, isTest, buildType))
+            tasks.registerTask {
+                AndroidBuildTask(
                     module = module,
                     buildType = buildType,
                     isTest = false,
                     incrementalCache = context.incrementalCache,
-                    androidSdkPath = androidSdkPath,
+                    androidSdkPath = context.androidHomeRoot.path,
                     fragments = module.fragments.filter { !isTest && it.platforms.contains(platform) },
                     projectRoot = context.projectRoot,
                     userCacheRoot = context.userCacheRoot,
                     taskOutputPath = context.getTaskOutputPath(taskName),
                     buildLogsRoot = context.currentLogsRoot,
                     taskName = taskName,
-                ),
-                dependsOn = listOf(
-                    CommonTaskType.RuntimeClasspath.getTaskName(module, platform, isTest, buildType),
-                    provideJdkTaskName(module.jdkSettings),
+                    runtimeClasspathDependency =
+                        dependOn(JvmRuntimeClasspathTask.Name(Compilation(module, platform, isTest, buildType))),
+                    jdkDependency = dependOn(ProvideJdkTask.Name(module.jdkSettings)),
+                    gradleDistributionDependency =  dependOn(InstallGradleDistributionTask.TaskName),
                 )
-            )
+            }
         }
 
     allModules().alsoPlatforms(Platform.ANDROID)
@@ -147,34 +155,36 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         .withEach {
             val fragments = module.fragments.filter { it.isTest == isTest && it.platforms.contains(platform) }
 
-            tasks.registerTask(
-                task = TransformAarExternalDependenciesTask(
-                    taskName = CommonTaskType.TransformDependencies.getTaskName(module, Platform.ANDROID, isTest),
+            tasks.registerTask {
+                TransformAarExternalDependenciesTask(
+                    taskName = TransformAarExternalDependenciesTask.Name(Compilation(module, Platform.ANDROID, isTest)),
                     incrementalCache = context.incrementalCache,
-                ),
-                dependsOn = CommonTaskType.Dependencies.getTaskName(module, Platform.ANDROID, isTest),
-            )
+                    externalDependencies =
+                        dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, Platform.ANDROID, isTest))),
+                )
+            }
 
             if (isTest) {
-                val mockablePlatformJarTaskName = AndroidModuleTaskType.MockablePlatformJar.getTaskName(module, platform, false)
-                tasks.registerTask(
-                    task = AndroidMockablePlatformJarTask(
+                val mockablePlatformJarTaskName = AndroidMockablePlatformJarTask.Name(Compilation(module, platform, false))
+                tasks.registerTask {
+                    AndroidMockablePlatformJarTask(
                         taskName = mockablePlatformJarTaskName,
                         module = module,
                         buildType = buildType,
                         incrementalCache = context.incrementalCache,
-                        androidSdkPath = androidSdkPath,
+                        androidSdkPath = context.androidHomeRoot.path,
                         fragments = fragments,
                         projectRoot = context.projectRoot,
                         userCacheRoot = context.userCacheRoot,
                         taskOutputRoot = context.getTaskOutputPath(mockablePlatformJarTaskName),
                         buildLogsRoot = context.currentLogsRoot,
-                    ),
-                    dependsOn = listOf(
-                        CommonTaskType.Dependencies.getTaskName(module, platform, false),
-                        provideJdkTaskName(module.jdkSettings),
-                    ),
-                )
+                        classpathElements = [
+                            dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, false))),
+                        ],
+                        jdkDependency = dependOn(ProvideJdkTask.Name(module.jdkSettings)),
+                        gradleDistributionDependency = dependOn(InstallGradleDistributionTask.TaskName),
+                    )
+                }
             }
         }
 
@@ -183,16 +193,16 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         .alsoBuildTypes()
         .withEach {
             val fragments = module.fragments.filter { it.isTest == isTest && it.platforms.contains(platform) }
+            val leafFragment = fragments.singleLeafFragment()
 
             // compile
-            val compileTaskName = CommonTaskType.Compile.getTaskName(module, platform, isTest, buildType)
+            val compileTaskName = JvmCompileTask.Name(Compilation(module, platform, isTest, buildType))
 
-            tasks.registerTask(
-                task = JvmCompileTask(
+            tasks.registerTask {
+                JvmCompileTask(
                     module = module,
                     isTest = isTest,
                     fragments = fragments,
-                    userCacheRoot = context.userCacheRoot,
                     projectRoot = context.projectRoot,
                     tempRoot = context.projectTempRoot,
                     taskName = compileTaskName,
@@ -203,134 +213,137 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
                     processRunner = context.processRunner,
                     terminal = context.terminal,
                     openTelemetry = context.openTelemetry,
-                ),
-                dependsOn = buildList {
-                    add(provideJdkTaskName(module.jdkSettings))
-                    add(AndroidModuleTaskType.InstallPlatform.getTaskName(module, platform, isTest))
-                    add(CommonTaskType.TransformDependencies.getTaskName(module, platform, isTest))
-                    add(CommonTaskType.Dependencies.getTaskName(module, platform, isTest))
-                    if (module.type != ProductType.KMP_LIB && !isTest) {
-                        add(AndroidModuleTaskType.Prepare.getTaskName(module, platform, isTest = false, buildType))
-                    }
-                    if (isTest) {
-                        // test compilation depends on main classes
-                        add(CommonTaskType.Compile.getTaskName(module, platform, isTest = false, buildType))
-                    }
-                    val moduleDependencies = moduleDependenciesMap[module]!!
-                    moduleDependencies.getModuleDependencies(
-                        isTest = isTest,
-                        platform = platform,
-                        dependencyReason = ResolutionScope.COMPILE,
-                    ).forEach { dependsOn ->
-                        val isAndroidDependency = platform in dependsOn.leafPlatforms
-                        if (isAndroidDependency) {
-                            add(CommonTaskType.Compile.getTaskName(dependsOn, platform, isTest = false, buildType))
-                        } else {
-                            // Fallback to depend on classes produced by the JVM fragment of the dependency
-                            // to allow supporting Android -> JVM dependencies (see AMPER-5502).
-                            checkDependencySupportsJvm(dependsOn)
-                            add(CommonTaskType.Compile.getTaskName(dependsOn, Platform.JVM, isTest = false))
+                    jdkDependency = dependOn(ProvideJdkTask.Name(module.jdkSettings)),
+                    kotlinToolchainsDependency = dependOn(ProvideKotlinToolchainsTask.Name(leafFragment.settings.kotlin.version)),
+                    compilerPluginsDependency = dependOn(DownloadCompilerPluginsTask.Name(leafFragment)),
+                    javaAnnotationProcessorClasspath = if (fragments.any { it.settings.java.annotationProcessing.enabled }) {
+                        dependOn(JavaAnnotationProcessorClasspathTask.Name(Compilation(module, platform, isTest)))
+                    } else null,
+                    mavenPhaseResults = [],
+                    classpathElements = buildList {
+                        add(dependOn(GetAndroidPlatformJarTask.Name(Compilation(module, platform, isTest))))
+                        add(dependOn(TransformAarExternalDependenciesTask.Name(Compilation(module, platform, isTest))))
+                        add(dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest))))
+                        if (module.type != ProductType.KMP_LIB && !isTest) {
+                            add(dependOn(AndroidPrepareTask.Name(Compilation(module, platform, isTest = false, buildType))))
                         }
-                    }
-                }
-            )
+                        if (isTest) {
+                            // test compilation depends on main classes
+                            add(dependOn(JvmCompileTask.Name(Compilation(module, platform, isTest = false, buildType))))
+                        }
+                        val moduleDependencies = moduleDependenciesMap[module]!!
+                        moduleDependencies.getModuleDependencies(
+                            isTest = isTest,
+                            platform = platform,
+                            dependencyReason = ResolutionScope.COMPILE,
+                        ).forEach { dependsOn ->
+                            val isAndroidDependency = platform in dependsOn.leafPlatforms
+                            if (isAndroidDependency) {
+                                add(dependOn(JvmCompileTask.Name(Compilation(dependsOn, platform, isTest = false, buildType))))
+                            } else {
+                                // Fallback to depend on classes produced by the JVM fragment of the dependency
+                                // to allow supporting Android -> JVM dependencies (see AMPER-5502).
+                                checkDependencySupportsJvm(dependsOn)
+                                add(dependOn(JvmCompileTask.Name(Compilation(dependsOn, Platform.JVM, isTest = false))))
+                            }
+                        }
+                        if (fragments.any { it.settings.kotlin.ksp.enabled }) {
+                            add(dependOn(KspTask.Name(Compilation(module, platform, isTest))))
+                        }
+                    },
+                )
+            }
 
             if (!isTest) {
                 // Production always deals with JAR -> AAR, even for `ProductType.ANDROID_APP`
-                val jarTaskName = CommonTaskType.Jar.getTaskName(module, platform, isTest = false, buildType)
-                tasks.registerTask(
-                    task = JvmClassesJarTask(
+                val jarTaskName = JvmClassesJarTask.Name(Compilation(module, platform, isTest = false, buildType))
+                tasks.registerTask {
+                    JvmClassesJarTask(
                         taskName = jarTaskName,
                         module = module,
                         buildType = buildType,
                         taskOutputRoot = context.getTaskOutputPath(jarTaskName),
                         incrementalCache = context.incrementalCache,
                         platform = Platform.ANDROID,
-                    ),
-                    dependsOn = compileTaskName,
-                )
+                        compile = dependOn(compileTaskName),
+                    )
+                }
 
-                val aarTaskName = AndroidModuleTaskType.Aar.getTaskName(module, platform, isTest = false, buildType)
-                tasks.registerTask(
-                    task = AndroidAarTask(
+                val aarTaskName = AndroidAarTask.Name(Compilation(module, platform, isTest = false, buildType))
+                tasks.registerTask {
+                    AndroidAarTask(
                         taskName = aarTaskName,
                         incrementalCache = context.incrementalCache,
                         module = module,
                         buildType = buildType,
                         taskOutputRoot = context.getTaskOutputPath(aarTaskName),
                         tempRoot = context.projectTempRoot,
-                    ),
-                    dependsOn = buildList {
-                        add(jarTaskName)
-                        if (isComposeEnabledFor(module)) {
+                        jar = dependOn(jarTaskName),
+                        additionalAssetsProviders = if (isComposeEnabledFor(module)) {
                             val leafFragment = module.leafFragments.single { it.platform == platform && !it.isTest }
-                            add(AndroidFragmentTaskType.PrepareComposeResources.getTaskName(leafFragment))
+                            [dependOn(AndroidComposeResourcesTask.Name(leafFragment))]
+                        } else [],
+                    )
+                }
+            }
+
+            tasks.registerTask {
+                JvmRuntimeClasspathTask(
+                    module = module,
+                    isTest = isTest,
+                    taskName = JvmRuntimeClasspathTask.Name(Compilation(module, platform, isTest, buildType)),
+                    classpathElements = buildList {
+                        if (isTest) {
+                            add(dependOn(TransformAarExternalDependenciesTask.Name(Compilation(module, platform, isTest = true))))
+                        }
+                        // Third-party-dependencies
+                        add(dependOn(ResolveExternalDependenciesTask.Name(Compilation(module, platform, isTest))))
+                        if (isTest) {
+                            add(dependOn(AndroidMockablePlatformJarTask.Name(Compilation(module, platform, isTest = false))))
+                        }
+
+                        // Module-dependencies
+                        val moduleDependencies = moduleDependenciesMap[module]!!
+                        moduleDependencies.getModuleDependencies(
+                            isTest = isTest,
+                            platform = platform,
+                            dependencyReason = ResolutionScope.RUNTIME,
+                        ).forEach { dependsOn ->
+                            val isAndroidDependency = platform in dependsOn.leafPlatforms
+                            if (!isAndroidDependency) checkDependencySupportsJvm(dependsOn)
+
+                            val archiveTask: TaskName<ClasspathProvider> = if (!isTest && isAndroidDependency) {
+                                // Production always depends on AAR for Android module dependency
+                                AndroidAarTask.Name(Compilation(dependsOn, platform, isTest = false, buildType))
+                            } else {
+                                // Depend on JAR in case of test dependency or if we depend on a JVM module
+                                val jarTaskPlatform = if (isAndroidDependency) platform else Platform.JVM
+                                val jarBuildType = if (isAndroidDependency) buildType else null
+                                JvmClassesJarTask.Name(Compilation(dependsOn, jarTaskPlatform, isTest = false, jarBuildType))
+                            }
+                            add(dependOn(archiveTask))
+                        }
+
+                        if (isTest) {
+                            // Depend on the test classes
+                            add(dependOn(JvmCompileTask.Name(Compilation(module, platform, isTest = true, buildType))))
+                            // Depend on the production JAR
+                            add(dependOn(JvmClassesJarTask.Name(Compilation(module, platform, isTest = false, buildType))))
+                        } else {
+                            // Production runtime classpath depends on AAR, not JAR
+                            add(dependOn(AndroidAarTask.Name(Compilation(module, platform, isTest = false, buildType))))
                         }
                     },
                 )
             }
-
-            val runtimeClasspathTaskName = CommonTaskType.RuntimeClasspath.getTaskName(module, platform, isTest, buildType)
-            tasks.registerTask(
-                task = JvmRuntimeClasspathTask(
-                    module = module,
-                    isTest = isTest,
-                    taskName = runtimeClasspathTaskName,
-                ),
-                dependsOn = buildList {
-                    if (isTest) {
-                        add(CommonTaskType.TransformDependencies.getTaskName(module, platform, true))
-                    }
-                    // Third-party-dependencies
-                    add(CommonTaskType.Dependencies.getTaskName(module, platform, isTest))
-                    if (isTest) {
-                        add(AndroidModuleTaskType.MockablePlatformJar.getTaskName(module, platform, false))
-                    }
-
-                    // Module-dependencies
-                    val moduleDependencies = moduleDependenciesMap[module]!!
-                    moduleDependencies.getModuleDependencies(
-                        isTest = isTest,
-                        platform = platform,
-                        dependencyReason = ResolutionScope.RUNTIME,
-                    ).forEach { dependsOn ->
-                        val isAndroidDependency = platform in dependsOn.leafPlatforms
-                        if (!isAndroidDependency) checkDependencySupportsJvm(dependsOn)
-
-                        val archiveTask = if (!isTest && isAndroidDependency) {
-                            // Production always depends on AAR for Android module dependency
-                            AndroidModuleTaskType.Aar.getTaskName(dependsOn, platform, isTest = false, buildType)
-                        } else {
-                            // Depend on JAR in case of test dependency or if we depend on a JVM module
-                            val jarTaskPlatform = if (isAndroidDependency) platform else Platform.JVM
-                            val jarBuildType = if (isAndroidDependency) buildType else null
-                            CommonTaskType.Jar.getTaskName(dependsOn, jarTaskPlatform, isTest = false, jarBuildType)
-                        }
-                        add(archiveTask)
-                    }
-
-                    if (isTest) {
-                        // Depend on the test classes
-                        add(CommonTaskType.Compile.getTaskName(module, platform, isTest = true, buildType))
-                        // Depend on the production JAR
-                        add(CommonTaskType.Jar.getTaskName(module, platform, isTest = false, buildType))
-                    } else {
-                        // Production runtime classpath depends on AAR, not JAR
-                        add(AndroidModuleTaskType.Aar.getTaskName(module, platform, isTest = false, buildType))
-                    }
-                }
-            )
         }
 
     allModules().alsoPlatforms(Platform.ANDROID).withEach {
         if (isComposeEnabledFor(module)) {
             val fragment = module.leafFragments.single { it.platform == platform && !it.isTest }
-            tasks.registerTask(
-                task = AndroidComposeResourcesTask(
-                    taskName = AndroidFragmentTaskType.PrepareComposeResources.getTaskName(fragment),
-                    fragment = fragment,
-                ),
-            )
+            tasks.registerTask {
+                AndroidComposeResourcesTask(fragment = fragment)
+            }
         }
     }
 
@@ -340,24 +353,23 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         .alsoBuildTypes()
         .withEach {
             // run
-            val runTaskName = CommonTaskType.Run.getTaskName(module, platform, false, buildType)
-            tasks.registerTask(
-                task = AndroidRunTask(
-                    taskName = runTaskName,
+            tasks.registerTask {
+                AndroidRunTask(
+                    taskName = AndroidRunTask.Name(Compilation(module, platform, isTest = false, buildType)),
                     module = module,
                     buildType = buildType,
                     runSettings = runSettings,
-                    androidSdkPath = androidSdkPath,
+                    androidSdkPath = context.androidHomeRoot.path,
                     avdPath = AndroidLocationsSingleton.avdLocation,
-                ),
-                dependsOn = buildList {
-                    if (needDefaultSystemImage) {
-                        add(AndroidModuleTaskType.InstallSystemImage.getTaskName(module, platform, false))
-                    }
-                    add(AndroidGlobalTaskType.InstallEmulator)
-                    add(AndroidModuleTaskType.Build.getTaskName(module, platform, false, buildType))
-                }
-            )
+                    androidPlatformPackages = buildList {
+                        if (needDefaultSystemImage) {
+                            add(dependOn(GetAndroidPlatformFileFromPackageTask.InstallSystemImageTaskName(Compilation(module, platform, isTest = false))))
+                        }
+                        add(dependOn(GetAndroidPlatformFileFromPackageTask.InstallEmulatorTaskName))
+                    },
+                    androidBuild = dependOn(AndroidBuildTask.Name(Compilation(module, platform, isTest = false, buildType))),
+                )
+            }
         }
 
     allModules()
@@ -365,9 +377,9 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
         .alsoBuildTypes()
         .withEach {
             // test
-            val testTaskName = CommonTaskType.Test.getTaskName(module, platform, isTest = false, buildType)
-            tasks.registerTask(
-                task = JvmTestTask(
+            val testTaskName = JvmTestTask.Name(Compilation(module, platform, isTest = false, buildType))
+            tasks.registerTask {
+                JvmTestTask(
                     module = module,
                     userCacheRoot = context.userCacheRoot,
                     tempRoot = context.projectTempRoot,
@@ -379,38 +391,38 @@ fun ProjectTasksBuilder.setupAndroidTasks(moduleDependenciesMap: Map<AmperModule
                     platform = Platform.ANDROID,
                     buildType = buildType,
                     processRunner = context.processRunner,
-                ),
-                dependsOn = listOf(
-                    CommonTaskType.Compile.getTaskName(module, platform, true, buildType),
-                    CommonTaskType.RuntimeClasspath.getTaskName(module, platform, true, buildType),
-                    provideJdkTaskName(module.testJdkSettings),
-                ),
-            )
+                    compile = dependOn(JvmCompileTask.Name(Compilation(module, platform, true, buildType))),
+                    runtimeClasspath = dependOn(JvmRuntimeClasspathTask.Name(Compilation(module, platform, true, buildType))),
+                    jdkDependency = dependOn(ProvideJdkTask.Name(module.testJdkSettings)),
+                    mavenPhaseResults = [],
+                )
+            }
         }
 
     allModules()
         .alsoPlatforms(Platform.ANDROID)
         .withEach {
             val fragments = module.fragments.filter { !it.isTest && it.platforms.contains(Platform.ANDROID) }
-            val taskName = AndroidModuleTaskType.Bundle.getTaskName(module, Platform.ANDROID, false)
-            tasks.registerTask(
-                task = AndroidBundleTask(
+            val taskName = AndroidBundleTask.Name(Compilation(module, Platform.ANDROID, isTest = false))
+            tasks.registerTask {
+                AndroidBundleTask(
                     module = module,
                     buildType = BuildType.Release,
                     incrementalCache = context.incrementalCache,
-                    androidSdkPath = androidSdkPath,
+                    androidSdkPath = context.androidHomeRoot.path,
                     fragments = fragments,
                     projectRoot = context.projectRoot,
                     userCacheRoot = context.userCacheRoot,
                     taskOutputPath = context.getTaskOutputPath(taskName),
                     buildLogsRoot = context.currentLogsRoot,
                     taskName = taskName,
-                ),
-                dependsOn = listOf(
-                    CommonTaskType.RuntimeClasspath.getTaskName(module, Platform.ANDROID, false, BuildType.Release),
-                    provideJdkTaskName(module.jdkSettings),
+                    runtimeClasspathDependency = dependOn(
+                        JvmRuntimeClasspathTask.Name(Compilation(module, Platform.ANDROID, false, BuildType.Release))
+                    ),
+                    jdkDependency = dependOn(ProvideJdkTask.Name(module.jdkSettings)),
+                    gradleDistributionDependency = dependOn(InstallGradleDistributionTask.TaskName),
                 )
-            )
+            }
         }
 }
 
@@ -421,19 +433,17 @@ private fun TaskGraphBuilder.setupAndroidPlatformTask(
 ) {
     val androidFragment = getAndroidFragment(module, isTest)
     val compileSdk = androidFragment?.settings?.android?.compileSdk ?: return
-    registerTask(
-        task = GetAndroidPlatformJarTask(
-            getAndroidPlatformFileFromPackageTask = GetAndroidPlatformFileFromPackageTask(
-                packageRequest = AndroidSdkPackageRequest.Platform(
-                    compileSdk.apiLevel.versionNumber,
-                    compileSdk.minorApiLevel,
-                    compileSdk.sdkExtension
-                ),
-                androidSdkProvider = androidSdkProvider,
-                taskName = AndroidModuleTaskType.InstallPlatform.getTaskName(module, Platform.ANDROID, isTest)
-            )
-        ),
-    )
+    registerTask {
+        GetAndroidPlatformJarTask(
+            packageRequest = AndroidSdkPackageRequest.Platform(
+                compileSdk.apiLevel.versionNumber,
+                compileSdk.minorApiLevel,
+                compileSdk.sdkExtension
+            ),
+            androidSdkProvider = androidSdkProvider,
+            taskName = GetAndroidPlatformJarTask.Name(Compilation(module, Platform.ANDROID, isTest)),
+        )
+    }
 }
 
 private fun TaskGraphBuilder.setupDownloadBuildToolsTask(
@@ -443,13 +453,15 @@ private fun TaskGraphBuilder.setupDownloadBuildToolsTask(
 ) {
     val androidFragment = getAndroidFragment(module, isTest)
     val buildToolsVersion = androidFragment?.settings?.android?.buildToolsVersion ?: return
-    registerTask(
-        task = GetAndroidPlatformFileFromPackageTask(
+    registerTask {
+        GetAndroidPlatformFileFromPackageTask(
             packageRequest = AndroidSdkPackageRequest.BuildTools(buildToolsVersion),
             androidSdkProvider = androidSdkProvider,
-            taskName = AndroidModuleTaskType.InstallBuildTools.getTaskName(module, Platform.ANDROID, isTest)
-        ),
-    )
+            taskName = GetAndroidPlatformFileFromPackageTask.InstallBuildToolsTaskName(
+                Compilation(module, Platform.ANDROID, isTest),
+            ),
+        )
+    }
 }
 
 private fun TaskGraphBuilder.setupDownloadSystemImageTask(
@@ -464,7 +476,7 @@ private fun TaskGraphBuilder.setupDownloadSystemImageTask(
     } else {
         AndroidSdkPackageRequest.SystemImage.ImageAbi.Arm64V8A
     }
-    registerTask(
+    registerTask {
         GetAndroidPlatformFileFromPackageTask(
             AndroidSdkPackageRequest.SystemImage(
                 // By default, anything that is higher than target SDK is good enough to run the app with
@@ -473,9 +485,9 @@ private fun TaskGraphBuilder.setupDownloadSystemImageTask(
                 abi = abi
             ),
             androidSdkProvider,
-            AndroidModuleTaskType.InstallSystemImage.getTaskName(module, Platform.ANDROID, isTest)
-        ),
-    )
+            GetAndroidPlatformFileFromPackageTask.InstallSystemImageTaskName(Compilation(module, Platform.ANDROID, isTest)),
+        )
+    }
 }
 
 private fun getAndroidFragment(module: AmperModule, isTest: Boolean): LeafFragment? = module
@@ -489,32 +501,4 @@ private fun ModuleSequenceCtx.checkDependencySupportsJvm(dependsOn: AmperModule)
                 "but mentioned as a dependency of ${module.userReadableName}. " +
                 "Should've been forbidden on the frontend level."
     }
-}
-
-
-internal object AndroidGlobalTaskType {
-    val InstallCmdlineTools = TaskName("installCmdlineTools", "Installing `cmdline-tools` for Android")
-    val InstallEmulator = TaskName("installEmulator", "Installing Android Emulator")
-    val InstallPlatformTools = TaskName("installPlatformTools", "Installing `platform-tools` for Android")
-}
-
-internal enum class AndroidModuleTaskType(
-    override val internalName: String,
-    override val operationMoniker: String,
-) : TaskNameFactory.LeafPlatform {
-    InstallBuildTools("installBuildTools", "installing `build-tools` for Android"),
-    InstallPlatform("installPlatform", "installing Android Platform"),
-    InstallSystemImage("installSystemImage", "installing Android System Image"),
-    Aar("aar", "writing AAR"),
-    Prepare("prepare", "preparing Android build"),
-    Build("build", "building Android app"),
-    Bundle("bundle", "bundling Android app"),
-    MockablePlatformJar("mockablePlatformJar", "providing mockable platform JAR"),
-}
-
-private enum class AndroidFragmentTaskType(
-    override val internalName: String,
-    override val operationMoniker: String,
-) : TaskNameFactory.Fragment {
-    PrepareComposeResources("prepareComposeResourcesForAndroid", "aggregating Android compose resources"),
 }

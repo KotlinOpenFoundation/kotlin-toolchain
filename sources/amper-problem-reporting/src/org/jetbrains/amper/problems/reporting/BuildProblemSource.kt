@@ -43,22 +43,47 @@ interface FileBuildProblemSource : BuildProblemSource {
     val file: Path
 }
 
-interface FileWithRangesBuildProblemSource : FileBuildProblemSource {
+interface FileWithRangeBuildProblemSource : FileBuildProblemSource {
 
     /**
-     * Range of problematic code expressed in terms of character offsets inside the file.
+     * The range of the problematic code inside the file.
      */
-    val offsetRange: IntRange
+    val range: SourceRange
 }
 
 /**
- * A special kind of [FileWithRangesBuildProblemSource] that already has [lineColumnRange] available
- * or can compute it in isolation in an optimized manner.
- * There is no need to compute [lineColumnRange] externally based on [offsetRange].
+ * A [FileBuildProblemSource] that is described by the file path only.
  */
-interface FileWithLineColumnProblemSource : FileWithRangesBuildProblemSource {
-    /**
-     * Precomputed line and column info that corresponds to the [offsetRange].
-     */
-    val lineColumnRange: LineAndColumnRange
+data class FileOnlyBuildProblemSource(
+    override val file: Path,
+) : FileBuildProblemSource
+
+/**
+ * A [FileWithRangeBuildProblemSource] that is described by the file path and the [SourceRange]
+ * of the problematic code inside the file.
+ */
+data class FileWithRangeBuildProblemSourceImpl(
+    override val file: Path,
+    override val range: SourceRange,
+) : FileWithRangeBuildProblemSource
+
+/**
+ * Depending on the number of [FileBuildProblemSource]s among the main and other sources, this function returns a
+ * suitable potentially combined [BuildProblemSource]:
+ *
+ * * No file source -> return the main source
+ * * One file source -> return that single file source
+ * * More than one file source -> create and return an aggregated [MultipleLocationsBuildProblemSource]
+ */
+fun singleOrMultiBuildProblemSource(
+    mainSource: BuildProblemSource,
+    vararg otherSources: BuildProblemSource,
+    groupingMessage: String,
+): BuildProblemSource {
+    val fileSources = ([mainSource] + otherSources).filterIsInstance<FileBuildProblemSource>()
+    return when (fileSources.size) {
+        0 -> mainSource
+        1 -> fileSources.single()
+        else -> MultipleLocationsBuildProblemSource(sources = fileSources, groupingMessage = groupingMessage)
+    }
 }

@@ -4,8 +4,11 @@
 
 package org.jetbrains.amper.tasks.maven
 
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.Fragment
 import org.jetbrains.amper.frontend.Platform
@@ -53,31 +56,35 @@ data class ModelChange(
  * so that next Amper tasks/Maven phases will have access both to cumulative [ModelChange]s and [MavenPhaseResult].
  */
 class AfterMavenPhaseTask(
-    override val taskName: TaskName,
+    override val taskName: Name,
     module: AmperModule,
     isTest: Boolean,
-) : ArtifactTaskBase() {
+    private val previousPhaseDependency: TaskDependency<MavenPhaseResult>?,
+    private val modelChanges: List<TaskDependency<ModelChange>>,
+) : ArtifactTaskBase<MavenPhaseResult>() {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
 
     private val targetFragment = module.leafFragments.singleOrNull {
         it.platform == Platform.JVM && it.isTest == isTest
     } ?: error("No relevant JVM fragment was found. This task should be created only for modules with JVM platform.")
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(
-        dependenciesResult: List<TaskResult>,
-    ): MavenPhaseResult {
+    override suspend fun run(): MavenPhaseResult {
         // Get the previous phase task result (should be exactly one)
-        val previousPhaseResult = dependenciesResult
-            .filterIsInstance<MavenPhaseResult>()
-            .singleOrNull()
-
+        val previousPhaseChanges = previousPhaseDependency?.result?.modelChanges.orEmpty()
         // Get model changes from mojos
-        val mojoExecutionsModelChanges = dependenciesResult
-            .filterIsInstance<ModelChange>()
+        val mojoExecutionsModelChanges = modelChanges.map { it.result }
 
         return MavenPhaseResult(
             fragment = targetFragment,
-            modelChanges = previousPhaseResult?.modelChanges.orEmpty() + mojoExecutionsModelChanges,
+            modelChanges = previousPhaseChanges + mojoExecutionsModelChanges,
         )
     }
+
+    class Name(module: AmperModule, phase: KnownMavenPhase) : ModuleTaskName<MavenPhaseResult>(
+        module = module,
+        internalName = "maven:${phase.name}:after",
+        operationMoniker = "configuring Maven project after `${phase.name}` phase",
+    )
 }

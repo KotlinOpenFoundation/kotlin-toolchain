@@ -10,9 +10,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.cli.userReadableError
+import org.jetbrains.amper.engine.ExecutionPool
+import org.jetbrains.amper.engine.ModuleTaskName
 import org.jetbrains.amper.engine.Task
+import org.jetbrains.amper.engine.TaskDependency
 import org.jetbrains.amper.engine.TaskGraphExecutionContext
-import org.jetbrains.amper.engine.TaskName
+import org.jetbrains.amper.engine.result
 import org.jetbrains.amper.events.emitProgressUpdated
 import org.jetbrains.amper.events.payload.ProgressState
 import org.jetbrains.amper.events.sink.OperationEventSink
@@ -27,19 +30,23 @@ import org.slf4j.LoggerFactory
 import kotlin.io.path.Path
 import kotlin.time.Duration.Companion.seconds
 
-class PrepareIOSPlatformTask(
-    override val taskName: TaskName,
+internal class PrepareIOSPlatformTask(
+    override val taskName: Name,
     private val module: AmperModule,
     private val terminal: Terminal,
-) : Task {
+    private val xcodeEnvironmentDependency: TaskDependency<XcodeEnvironmentTask.Result>,
+) : Task<PrepareIOSPlatformTask.Result> {
+    override val executionPool: ExecutionPool
+        get() = ExecutionPool.IoIntensive
+
     class Result(
         val destinations: List<XcodeDestination>,
     ) : TaskResult
 
     context(executionContext: TaskGraphExecutionContext)
-    override suspend fun run(dependenciesResult: List<TaskResult>): Result = context(
+    override suspend fun run(): Result = context(
         executionContext.eventSink,
-        dependenciesResult.xcodeEnvironment(),
+        xcodeEnvironmentDependency.result.environment,
     ) {
         var destinations: List<XcodeDestination> = operationEventScope("Querying Xcode project destinations") {
             listXcodeDestinations(
@@ -162,6 +169,12 @@ class PrepareIOSPlatformTask(
             downloaded = true
         }
     }
+
+    class Name(module: AmperModule) : ModuleTaskName<Result>(
+        module = module,
+        internalName = "downloadIosPlatform",
+        operationMoniker = "preparing iOS platform",
+    )
 }
 
 private const val MAX_DESTINATION_RETRIES = 20

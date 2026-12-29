@@ -4,12 +4,11 @@
 
 package org.jetbrains.amper.frontend.aomBuilder
 
-import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiFile
 import org.jetbrains.amper.frontend.AmperModuleFileSource
-import org.jetbrains.amper.frontend.FrontendPathResolver
 import org.jetbrains.amper.frontend.VersionCatalog
 import org.jetbrains.amper.frontend.api.TraceablePath
+import org.jetbrains.amper.frontend.api.asTrace
+import org.jetbrains.amper.frontend.contexts.PathCtx
 import org.jetbrains.amper.frontend.diagnostics.UnresolvedTemplate
 import org.jetbrains.amper.frontend.schema.Module
 import org.jetbrains.amper.frontend.tree.MappingNode
@@ -17,18 +16,16 @@ import org.jetbrains.amper.frontend.tree.RefinedMappingNode
 import org.jetbrains.amper.frontend.tree.TreeRefiner
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import java.nio.file.Path
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.name
 
-context(pathResolver: FrontendPathResolver)
-internal fun VirtualFile.asPsi(): PsiFile = asPsiOrNull() ?: error("No $this file")
-
-context(pathResolver: FrontendPathResolver)
-internal fun VirtualFile.asPsiOrNull(): PsiFile? = pathResolver.toPsiFile(this)
-
-context(pathResolver: FrontendPathResolver)
-internal fun Path.asVirtualOrNull() = pathResolver.loadVirtualFileOrNull(this)
+/**
+ * A [PathCtx] for this file. The context trace points to the file as a whole.
+ */
+internal fun Path.asPathCtx(): PathCtx = PathCtx(this, asTrace())
 
 internal class ModuleBuildCtx(
-    val moduleFile: VirtualFile,
+    val moduleFile: Path,
     val mergedTree: MappingNode,
     val refiner: TreeRefiner,
     val catalog: VersionCatalog,
@@ -38,44 +35,47 @@ internal class ModuleBuildCtx(
      * Module which has settings that do not contain any platform, test, etc. contexts.
      */
     val moduleCtxModule: Module,
+    val module: DefaultModule,
+)
 
-    pathResolver: FrontendPathResolver,
-    problemReporter: ProblemReporter,
-) {
-    val module by lazy {
-        context(problemReporter, pathResolver) {
-            DefaultModule(
-                userReadableName = moduleFile.parent.name,
-                aliases = moduleCtxModule.aliases.orEmpty().entries.associate { alias ->
-                    alias.key.value to alias.value.map { platform -> platform.value }.toSet()
-                },
-                source = AmperModuleFileSource(moduleFile.toNioPath()),
-                usedCatalog = catalog,
-                usedTemplates = moduleCtxModule.apply?.mapNotNull { readTemplateFromPath(it) }.orEmpty(),
-                parts = @Suppress("DEPRECATION") moduleCtxModule.convertModuleParts(),
-                mavenResolveRepositories = moduleCtxModule.readResolveRepositories(),
-                mavenPublishRepositories = moduleCtxModule.readPublishRepositories(),
-                commonModuleNode = moduleCtxModule,
-            )
-        }
-    }
+/**
+ * Builds the [DefaultModule] for the given module schema [Module].
+ */
+context(problemReporter: ProblemReporter)
+internal fun Module.buildDefaultModule(
+    moduleFile: Path,
+    catalog: VersionCatalog,
+): DefaultModule = DefaultModule(
+    userReadableName = moduleFile.parent.name,
+    aliases = aliases.orEmpty().entries.associate { alias ->
+        alias.key.value to alias.value.map { platform -> platform.value }.toSet()
+    },
+    source = AmperModuleFileSource(moduleFile),
+    usedCatalog = catalog,
+    usedTemplates = apply?.mapNotNull { readTemplateFromPath(moduleFile, it) }.orEmpty(),
+    mavenResolveRepositories = readResolveRepositories(),
+    mavenPublishRepositories = readPublishRepositories(),
+    commonModuleNode = this,
+)
 
-    /**
-     * TODO: A better solution would be to allow marking Paths in the tree as "should exist" and provide a general
-     *   diagnostic allowing to check that during the tree analysis. This diagnostic, however, should have its message
-     *   customizable.
-     */
-    context(problemReporter: ProblemReporter, pathResolver: FrontendPathResolver)
-    private fun readTemplateFromPath(templatePath: TraceablePath): VirtualFile? {
-        val path = pathResolver.loadVirtualFileOrNull(templatePath.value)
-        if (path == null) {
-            problemReporter.reportMessage(
-                UnresolvedTemplate(
-                    templatePath = templatePath,
-                    moduleDirectory = moduleFile.parent.toNioPath(),
-                )
+/**
+ * TODO: A better solution would be to allow marking Paths in the tree as "should exist" and provide a general
+ *   diagnostic allowing to check that during the tree analysis. This diagnostic, however, should have its message
+ *   customizable.
+ */
+context(problemReporter: ProblemReporter)
+private fun readTemplateFromPath(
+    moduleFile: Path,
+    templatePath: TraceablePath,
+): Path? {
+    if (!templatePath.value.isRegularFile()) {
+        problemReporter.reportMessage(
+            UnresolvedTemplate(
+                templatePath = templatePath,
+                moduleDirectory = moduleFile.parent,
             )
-        }
-        return path
+        )
+        return null
     }
+    return templatePath.value
 }

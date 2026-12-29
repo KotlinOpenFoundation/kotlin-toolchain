@@ -4,17 +4,17 @@
 
 package org.jetbrains.amper.frontend.messages
 
-import org.jetbrains.amper.frontend.helpers.ModifiablePsiIntelliJApplicationConfigurator
-import org.jetbrains.amper.intellij.MockProjectInitializer
 import org.jetbrains.amper.problems.reporting.BuildProblemImpl
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
 import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
-import org.jetbrains.amper.problems.reporting.FileWithRangesBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.GlobalBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.MultipleLocationsBuildProblemSource
 import org.jetbrains.amper.problems.reporting.NonIdealDiagnostic
+import org.jetbrains.amper.problems.reporting.Position
+import org.jetbrains.amper.problems.reporting.SourceRange
 import org.jetbrains.amper.test.TempDirExtension
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -55,7 +55,6 @@ class ProblemReporterRenderingTest {
 
     @Test
     fun `reporting problem with file and line`() {
-        MockProjectInitializer.initMockProject(ModifiablePsiIntelliJApplicationConfigurator)
         val testFile = tempDirExtension.path / "test.yaml"
         testFile.writeText("""
             Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
@@ -66,7 +65,7 @@ class ProblemReporterRenderingTest {
             diagnosticId = TestDiagnosticId,
             source = TestFileWithRangesProblemSource(
                 testFile,
-                offsetRange = IntRange(150, 11),
+                range = testFile.rangeBetween(startLine = 1, startColumn = 47, endLine = 1, endColumn = 48),
             ),
             message = "Test message",
             level = Level.Error,
@@ -77,7 +76,6 @@ class ProblemReporterRenderingTest {
 
     @Test
     fun `reporting problem with multiple locations`() {
-        MockProjectInitializer.initMockProject(ModifiablePsiIntelliJApplicationConfigurator)
         val testFile1 = tempDirExtension.path / "test.yaml"
         val testFile2 = tempDirExtension.path / "test2.yaml"
         testFile1.writeText("""
@@ -98,15 +96,15 @@ class ProblemReporterRenderingTest {
 
         val location1 = TestFileWithRangesProblemSource(
             testFile1,
-            offsetRange = IntRange(10, 15),
+            range = testFile1.rangeBetween(startLine = 0, startColumn = 10, endLine = 0, endColumn = 16),
         )
         val location2 = TestFileWithRangesProblemSource(
             testFile2,
-            offsetRange = IntRange(150, 165),
+            range = testFile2.rangeBetween(startLine = 1, startColumn = 47, endLine = 1, endColumn = 63),
         )
         val location3 = TestFileWithRangesProblemSource(
             testFile2,
-            offsetRange = IntRange(200, 210),
+            range = testFile2.rangeBetween(startLine = 2, startColumn = 49, endLine = 2, endColumn = 60),
         )
         val problem = BuildProblemImpl(
             diagnosticId = TestDiagnosticId,
@@ -133,8 +131,18 @@ class ProblemReporterRenderingTest {
 
     private data class TestFileWithRangesProblemSource(
         override val file: Path,
-        override val offsetRange: IntRange,
-    ) : FileWithRangesBuildProblemSource
+        override val range: SourceRange,
+    ) : FileWithRangeBuildProblemSource
+
+    private fun Path.rangeBetween(
+        startLine: Int,
+        startColumn: Int,
+        endLine: Int,
+        endColumn: Int,
+    ): SourceRange = SourceRange(
+        Position(startLine, startColumn),
+        Position(endLine, endColumn),
+    )
 
     private object TestDiagnosticId : DiagnosticId
 }

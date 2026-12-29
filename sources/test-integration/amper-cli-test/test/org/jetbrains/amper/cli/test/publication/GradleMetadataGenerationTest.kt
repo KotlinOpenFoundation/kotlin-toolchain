@@ -4,13 +4,10 @@
 
 package org.jetbrains.amper.cli.test.publication
 
-import kotlinx.serialization.json.Json
 import org.jetbrains.amper.cli.test.CliTestBase
-import org.jetbrains.amper.cli.test.utils.assertFileContentEquals
 import org.jetbrains.amper.cli.test.utils.assertGradleMetadataEquals
 import org.jetbrains.amper.cli.test.utils.runSlowTest
 import org.jetbrains.amper.test.MacOnly
-import org.jetbrains.gradle.module.metadata.format.Module
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInfo
 import kotlin.io.path.div
@@ -76,9 +73,9 @@ class GradleMetadataGenerationTest : CliTestBase() {
 
         assertMetadataFilesEquals("wasmJsPlusWasmWasi-1.0.0.module", "module.json", testInfo, "edgeCase_wasmJsPlusWasmWasi")
 
-        assertMetadataFilesEquals("wasmJsPlusWasmWasi-wasmjs-1.0.0.module", "wasmJs.module.json", testInfo, "edgeCase_wasmJsPlusWasmWasi")
+        assertMetadataFilesEquals("wasmJsPlusWasmWasi-wasm-js-1.0.0.module", "wasmJs.module.json", testInfo, "edgeCase_wasmJsPlusWasmWasi")
 
-        assertMetadataFilesEquals("wasmJsPlusWasmWasi-wasmwasi-1.0.0.module", "wasmWasi.module.json", testInfo, "edgeCase_wasmJsPlusWasmWasi")
+        assertMetadataFilesEquals("wasmJsPlusWasmWasi-wasm-wasi-1.0.0.module", "wasmWasi.module.json", testInfo, "edgeCase_wasmJsPlusWasmWasi")
     }
 
     @Test

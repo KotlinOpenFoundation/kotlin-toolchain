@@ -36,7 +36,7 @@
       "files": [
         {
           "name": "edgeCase_wasmJsPlusWasmWasi-wasmJsMain-1.0.0.klib",
-          "url": "wasmJsPlusWasmWasi-wasmjs-1.0.0.klib",
+          "url": "wasmJsPlusWasmWasi-wasm-js-1.0.0.klib",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",
@@ -73,14 +73,14 @@
           "group": "org.jetbrains.kotlin",
           "module": "kotlin-stdlib",
           "version": {
-            "requires": "2.4.20"
+            "requires": "2.4.21"
           }
         }
       ],
       "files": [
         {
           "name": "edgeCase_wasmJsPlusWasmWasi-wasmJsMain-1.0.0.klib",
-          "url": "wasmJsPlusWasmWasi-wasmjs-1.0.0.klib",
+          "url": "wasmJsPlusWasmWasi-wasm-js-1.0.0.klib",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",
@@ -103,7 +103,7 @@
       "files": [
         {
           "name": "edgeCase_wasmJsPlusWasmWasi-wasmJsMain-1.0.0-sources.jar",
-          "url": "wasmJsPlusWasmWasi-wasmjs-1.0.0-sources.jar",
+          "url": "wasmJsPlusWasmWasi-wasm-js-1.0.0-sources.jar",
           "size": -1,
           "sha512": "mocked",
           "sha256": "mocked",

@@ -6,7 +6,7 @@ package org.jetbrains.amper.frontend.messages
 
 import org.jetbrains.amper.frontend.SchemaBundle
 import org.jetbrains.amper.frontend.api.TraceableString
-import org.jetbrains.amper.frontend.asBuildProblemSource
+import org.jetbrains.amper.frontend.asFileBuildProblemSourceOrNull
 import org.jetbrains.amper.frontend.catalogs.ComposeMaterial3UnknownVersionMappingProblem
 import org.jetbrains.amper.frontend.tree.BooleanNode
 import org.jetbrains.amper.frontend.tree.ConflictingProperties
@@ -25,7 +25,7 @@ import org.jetbrains.amper.frontend.tree.enumConstantIfAvailable
 import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemSource
 import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
-import org.jetbrains.amper.problems.reporting.FileWithRangesBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.GlobalBuildProblemSource
 import org.jetbrains.amper.problems.reporting.MultipleLocationsBuildProblemSource
 import org.jetbrains.amper.problems.reporting.NonIdealDiagnostic
@@ -59,8 +59,10 @@ fun renderMessage(problem: BuildProblem): @Nls String = when (problem) {
 private fun renderComposeMaterial3UnknownVersionMapping(problem: ComposeMaterial3UnknownVersionMappingProblem) = buildString {
     appendLine(problem.message)
     append(SchemaBundle.message("compose.material3.unknown.mapping.compose.version", problem.composeVersion))
-    append(" ")
-    appendFileSource(PsiBuildProblemSource(problem.composeVersionTrace.extractPsiElement()))
+    problem.composeVersionTrace.asFileBuildProblemSourceOrNull()?.let { composeVersionSource ->
+        append(" ")
+        appendFileSource(composeVersionSource)
+    }
 }
 
 private fun renderConflictingProperties(problem: ConflictingProperties): String = buildString {
@@ -75,7 +77,7 @@ private fun renderConflictingProperties(problem: ConflictingProperties): String 
         .entries
         .forEachEndAware { isLast, [renderedValue, keyValues] ->
             appendLine(SchemaBundle.message("conflicting.properties.line", renderedValue))
-            appendMultipleSources(keyValues.mapNotNull { it.value.trace.asBuildProblemSource() as? FileBuildProblemSource }, indent = 4)
+            appendMultipleSources(keyValues.mapNotNull { it.value.trace.asFileBuildProblemSourceOrNull() }, indent = 4)
             if (!isLast) appendLine()
         }
 }
@@ -117,8 +119,8 @@ private fun StringBuilder.appendMultipleSources(sources: List<FileBuildProblemSo
 
 private fun StringBuilder.appendFileSource(source: FileBuildProblemSource) {
     append(source.file.normalize())
-    if (source is FileWithRangesBuildProblemSource) {
-        val start = source.computeRange().start
-        append(':').append(start.line).append(':').append(start.column)
+    if (source is FileWithRangeBuildProblemSource) {
+        (val line, val column) = source.range.start
+        append(':').append(line + 1).append(':').append(column + 1)
     }
 }

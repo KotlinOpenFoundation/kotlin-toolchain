@@ -17,7 +17,7 @@ import org.jetbrains.amper.dependency.resolution.Key
 import org.jetbrains.amper.dependency.resolution.MavenDependencyNode
 import org.jetbrains.amper.dependency.resolution.MavenDependencyNodeWithContext
 import org.jetbrains.amper.dependency.resolution.ResolutionConfig
-import org.jetbrains.amper.dependency.resolution.ResolutionConfigPlain
+import org.jetbrains.amper.dependency.resolution.ResolutionConfigReference
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
 import org.jetbrains.amper.dependency.resolution.ResolutionScope
 import org.jetbrains.amper.dependency.resolution.RootDependencyNode
@@ -32,7 +32,7 @@ import org.jetbrains.amper.frontend.MavenDependencyBase
 import org.jetbrains.amper.frontend.Notation
 import org.jetbrains.amper.frontend.api.BuiltinCatalogTrace
 import org.jetbrains.amper.frontend.api.DefaultTrace
-import org.jetbrains.amper.frontend.api.PsiTrace
+import org.jetbrains.amper.frontend.api.FileTrace
 import org.jetbrains.amper.frontend.api.ResolvedReferenceTrace
 import org.jetbrains.amper.frontend.api.TransformedValueTrace
 import org.jetbrains.amper.frontend.dr.resolver.flow.toPlatform
@@ -144,12 +144,14 @@ class ModuleDependencyNodeWithModuleAndContext internal constructor(
 internal class SerializableModuleDependencyNodeWithModule internal constructor(
     override val moduleName: String,
     override val isForTests: Boolean = false,
-    override val resolutionConfig: ResolutionConfigPlain,
+    private val resolutionConfigRef: ResolutionConfigReference,
     override val topLevel: Boolean = false,
     override val childrenRefs: List<DependencyNodeReference> = mutableListOf(),
     @Transient
     private val graphContext: DependencyGraphContext = currentGraphContext(),
 ): ModuleDependencyNode, SerializableDependencyNodeHolderBase(graphContext) {
+
+    override val resolutionConfig by lazy { resolutionConfigRef.toNodePlain(graphContext) }
 
     override val messages: List<Message> = emptyList()
 
@@ -224,7 +226,7 @@ private fun traceInfo(notation: Notation): String {
         is ResolvedReferenceTrace -> trace.description
         is BuiltinCatalogTrace -> null // should never happen for dependency Notation
         // TODO maybe write something if the dependency comes from a template?
-        is PsiTrace -> null // we don't want to clutter the output for 'regular' dependencies declared in files
+        is FileTrace -> null // we don't want to clutter the output for 'regular' dependencies declared in files
     }
     return sourceInfo?.let { ", $it" } ?: ""
 }

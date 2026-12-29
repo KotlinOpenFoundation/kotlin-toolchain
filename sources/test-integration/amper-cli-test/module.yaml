@@ -15,22 +15,28 @@ test-dependencies:
   - //sources/frontend-api # for DefaultVersions
   - //sources/amper-swift-pm-resolution-model
   - //sources/frontend/schema
+  - //sources/libraries/compress
   - //sources/libraries/gradle-module-metadata
   - //sources/libraries/stdlib-extended
   - //sources/libraries/system-info
   - //sources/libraries/telemetry
   - //sources/test-base
   - $libs.bouncycastle.bcpg # for test key generation
+  - $libs.jetbrains.fus.serialization.kotlin # to parse the FUS events from the CLI debug logs
+  - $libs.jetbrains.fus.validation # for the FUS LogEvent model
   - $libs.junit.jupiter.params
   - $libs.kotlinx.coroutines.test
-  - $libs.maven.artifact # just for ComparableVersion
   - $libs.teamcity.serviceMessages # to parse service messages in tests
   - $libs.compose.hot.reload.orchestration
   - $libs.compose.hot.reload.core
+  - $kotlin.serialization.json
   - com.android.tools.apkparser:apkanalyzer:31.2.0
   - com.android.tools.apkparser:binary-resources:31.2.0
   - org.smali:dexlib2:2.5.2 # todo: use apkanalyzer API to get rid of this dependency
+
 settings:
+  kotlin:
+    serialization: enabled
   jvm:
     test:
       systemProperties:
@@ -44,11 +50,3 @@ settings:
 test-settings:
   kotlin:
     optIns: [ org.jetbrains.amper.frontend.schema.DiscouragedDirectDefaultVersionAccess ]
-
-tasks:
-  testJvm:
-    # To build&publish the CLI distribution and scripts required for wrapper-based tests
-    # To build&publish the amper-extensibility-api.jar for the plugin tests
-    dependsOn:
-      - :amper-cli:uploadLocal@amper-distribution
-      - :amper-extensibility-api:publishJvmToMavenLocal

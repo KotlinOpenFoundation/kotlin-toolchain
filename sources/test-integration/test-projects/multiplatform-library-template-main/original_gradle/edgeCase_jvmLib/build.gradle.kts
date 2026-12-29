@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     `java-library`
+    alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.vanniktech.mavenPublish)
 }
 
@@ -17,6 +18,8 @@ dependencies {
 
     //put your jvm-only dependencies here
     api("org.tinylog:tinylog-api-kotlin:2.7.0")
+
+    testImplementation(libs.kotlin.test)
 }
 
 mavenPublishing {

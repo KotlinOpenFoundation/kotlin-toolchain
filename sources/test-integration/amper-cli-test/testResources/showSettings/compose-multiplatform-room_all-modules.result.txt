@@ -7,8 +7,16 @@ settings@android:
     buildToolsVersion: 37.0.0  # default
     compileSdk:
       apiLevel: 37  # default
-      minorApiLevel: 0  # default
+      minorApiLevel: 2  # default, based on ${apiLevel}: default minor version (2) if the major is also the default, or 0 if the major is set explicitly
       sdkExtension: null  # default
+    desugaring:
+      enabled: false  # default
+      library:
+        artifactId: desugar_jdk_libs  # default
+        classifier: null  # default
+        groupId: com.android.tools  # default
+        packagingType: null  # default
+        version: 2.1.5  # default version
     maxSdk: null  # default
     minSdk: 24  # default
     namespace: com.example.app  # default, from ${applicationId} @ module.yaml
@@ -32,7 +40,7 @@ settings@android:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -65,13 +73,13 @@ settings@android:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs: null  # default
     ksp:
       processorOptions: {}  # default
       processors: []  # default
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -93,14 +101,18 @@ settings@android:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -140,7 +152,7 @@ settings@iosSimulatorArm64:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   jvm:
     jdk:
       acknowledgedLicenses: []  # default
@@ -166,13 +178,13 @@ settings@iosSimulatorArm64:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs: null  # default
     ksp:
       processorOptions: {}  # default
       processors: []  # default
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -194,14 +206,18 @@ settings@iosSimulatorArm64:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   publishing:
     artifactId: null  # default, from ${name}
     checksums:
@@ -235,12 +251,12 @@ settings@jvm:
     enabled: true  # module.yaml
     experimental:
       hotReload:
-        version: 1.2.0  # default
+        version: 1.3.0  # default
     resources:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -274,13 +290,13 @@ settings@jvm:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs: null  # default
     ksp:
       processorOptions: {}  # default
       processors: []  # default
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -302,14 +318,18 @@ settings@jvm:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -353,7 +373,7 @@ settings@iosArm64+iosSimulatorArm64:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   jvm:
     jdk:
       acknowledgedLicenses: []  # default
@@ -379,7 +399,7 @@ settings@iosArm64+iosSimulatorArm64:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -391,7 +411,7 @@ settings@iosArm64+iosSimulatorArm64:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -413,14 +433,18 @@ settings@iosArm64+iosSimulatorArm64:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   publishing:
     artifactId: null  # default, from ${name}
     checksums:
@@ -452,8 +476,16 @@ settings@jvm+android+iosArm64+iosSimulatorArm64:
     buildToolsVersion: 37.0.0  # default
     compileSdk:
       apiLevel: 37  # default
-      minorApiLevel: 0  # default
+      minorApiLevel: 2  # default, based on ${apiLevel}: default minor version (2) if the major is also the default, or 0 if the major is set explicitly
       sdkExtension: null  # default
+    desugaring:
+      enabled: false  # default
+      library:
+        artifactId: desugar_jdk_libs  # default
+        classifier: null  # default
+        groupId: com.android.tools  # default
+        packagingType: null  # default
+        version: 2.1.5  # default version
     maxSdk: null  # default
     minSdk: 24  # default
     namespace: null  # default, from ${applicationId}
@@ -465,12 +497,12 @@ settings@jvm+android+iosArm64+iosSimulatorArm64:
     enabled: true  # module.yaml
     experimental:
       hotReload:
-        version: 1.2.0  # default
+        version: 1.3.0  # default
     resources:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -503,7 +535,7 @@ settings@jvm+android+iosArm64+iosSimulatorArm64:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -515,7 +547,7 @@ settings@jvm+android+iosArm64+iosSimulatorArm64:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -537,14 +569,18 @@ settings@jvm+android+iosArm64+iosSimulatorArm64:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -583,12 +619,12 @@ settings@jvm:
     enabled: true  # module.yaml
     experimental:
       hotReload:
-        version: 1.2.0  # default
+        version: 1.3.0  # default
     resources:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -621,7 +657,7 @@ settings@jvm:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -634,7 +670,7 @@ settings@jvm:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -656,14 +692,18 @@ settings@jvm:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -702,8 +742,16 @@ settings@android:
     buildToolsVersion: 37.0.0  # default
     compileSdk:
       apiLevel: 37  # default
-      minorApiLevel: 0  # default
+      minorApiLevel: 2  # default, based on ${apiLevel}: default minor version (2) if the major is also the default, or 0 if the major is set explicitly
       sdkExtension: null  # default
+    desugaring:
+      enabled: false  # default
+      library:
+        artifactId: desugar_jdk_libs  # default
+        classifier: null  # default
+        groupId: com.android.tools  # default
+        packagingType: null  # default
+        version: 2.1.5  # default version
     maxSdk: null  # default
     minSdk: 24  # default
     namespace: null  # default, from ${applicationId}
@@ -718,7 +766,7 @@ settings@android:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   java:
     annotationProcessing:
       processorOptions: {}  # default
@@ -751,7 +799,7 @@ settings@android:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -764,7 +812,7 @@ settings@android:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -786,14 +834,18 @@ settings@android:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   lombok:
     enabled: false  # default
     version: 1.18.48  # default
@@ -831,7 +883,7 @@ settings@iosArm64:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   jvm:
     jdk:
       acknowledgedLicenses: []  # default
@@ -857,7 +909,7 @@ settings@iosArm64:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -870,7 +922,7 @@ settings@iosArm64:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -892,14 +944,18 @@ settings@iosArm64:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   publishing:
     artifactId: null  # default, from ${name}
     checksums:
@@ -934,7 +990,7 @@ settings@iosSimulatorArm64:
       exposedAccessors: false  # default
       nameOfResClass: Res  # default
       packageName:   # default
-    version: 1.12.1  # default
+    version: 1.13.0  # default
   jvm:
     jdk:
       acknowledgedLicenses: []  # default
@@ -960,7 +1016,7 @@ settings@iosSimulatorArm64:
     compilerPlugins: []  # default
     dataframe:
       enabled: false  # default
-      version: 1.0.0-rc01  # default
+      version: 1.0.0-rc02  # default
     explicitApi: disable  # default
     freeCompilerArgs:
       - -Xexpect-actual-classes  # module.yaml
@@ -973,7 +1029,7 @@ settings@iosSimulatorArm64:
           groupId: androidx.room3  # from $libs.androidx.room3.compiler @ libs.versions.toml
           packagingType: null  # default
           version: 3.0.1  # from $libs.androidx.room3.compiler @ libs.versions.toml
-      version: 2.3.12  # default
+      version: 2.3.14  # default
     languageFeatures: null  # default
     languageVersion: null  # default
     noArg:
@@ -995,14 +1051,18 @@ settings@iosSimulatorArm64:
     serialization:
       enabled: false  # default, based on ${format}: enabled when specified
       format: null  # default
-      version: 1.11.0  # default
+      version: 1.13.0  # default
     suppressWarnings: false  # default
     verbose: false  # default
-    version: 2.4.20  # default
+    version: 2.5.0  # default
   ktor:
     applyBom: true  # default
     enabled: false  # default
-    version: 3.6.0  # default
+    openApi:
+      codeInference: true  # default
+      enabled: false  # default
+      onlyCommented: false  # default
+    version: 3.6.2  # default
   publishing:
     artifactId: null  # default, from ${name}
     checksums:

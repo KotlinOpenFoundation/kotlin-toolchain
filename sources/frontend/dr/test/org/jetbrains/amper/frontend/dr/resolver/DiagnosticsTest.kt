@@ -19,14 +19,13 @@ import org.jetbrains.amper.frontend.dr.resolver.diagnostics.collectBuildProblems
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.reporters.DependencyBuildProblem
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.reporters.isTransitiveFor
 import org.jetbrains.amper.frontend.dr.resolver.diagnostics.reporters.ModuleDependencyWithOverriddenVersion
-import org.jetbrains.amper.frontend.messages.computeRange
 import org.jetbrains.amper.frontend.schema.DefaultVersions
 import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
-import org.jetbrains.amper.problems.reporting.FileWithRangesBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
-import org.jetbrains.amper.problems.reporting.LineAndColumn
-import org.jetbrains.amper.problems.reporting.LineAndColumnRange
+import org.jetbrains.amper.problems.reporting.Position
+import org.jetbrains.amper.problems.reporting.SourceRange
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInfo
@@ -484,13 +483,13 @@ class DiagnosticsTest : AbstractDependencyInsightsTest() {
             "Expected override on Kotlin stdlib dependency, but got it on ${buildProblem.dependencyNode.key.name}"
         )
         val source = buildProblem.source
-        assertInstanceOf<FileWithRangesBuildProblemSource>(source)
+        assertInstanceOf<FileWithRangeBuildProblemSource>(source)
         assertEquals(
-            expected = LineAndColumnRange(
-                LineAndColumn(11, 14),
-                LineAndColumn(11, 19),
+            expected = SourceRange(
+                Position(line = 10, column = 13),
+                Position(line = 10, column = 18),
             ),
-            actual = source.computeRange(),
+            actual = source.range,
             message = "Unexpected source range for build problem. The Kotlin version value should be highlighted."
         )
     }
@@ -593,9 +592,9 @@ class DiagnosticsTest : AbstractDependencyInsightsTest() {
         val deps = resolveNativeJvmOnlyDependencies(module = "transitive")
 
         val platformSpecificNodes = deps.distinctBfsSequence()
-            .filter { it.isMavenDependency("io.kotest", "kotest-framework-engine-macosarm64") }
+            .filter { it.isMavenDependency("io.kotest", "kotest-framework-engine-linuxarm64") }
             .toList()
-        assertTrue(platformSpecificNodes.isNotEmpty(), "kotest-framework-engine-macosarm64 is expected in the graph")
+        assertTrue(platformSpecificNodes.isNotEmpty(), "kotest-framework-engine-linuxarm64 is expected in the graph")
         platformSpecificNodes.forEach { node ->
             assertTrue(node.fragmentDependencies.isNotEmpty(), "$node is expected to be reached from a module")
             node.fragmentDependencies.forEach {

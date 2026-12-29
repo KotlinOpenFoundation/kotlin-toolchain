@@ -1,51 +1,51 @@
 [versions]
 # The version of AGP used in Amper to delegate Android builds to Gradle.
 # Kept in sync with android-tools below (sdklib/repository version = AGP version + 23): AGP 9.2.1 <-> tools 32.2.1.
-agp = "9.3.1"
+agp = "9.5.3"
 # Must include the repository2 schema version that the installed cmdline-tools write into package.xml
 # (e.g. repository2/04 needs sdklib >= 32.x, which ships sdk-repository-04.xsd). An older sdklib makes
 # SchemaModuleUtil warn "only understands SDK XML versions up to N but ... version N+1 was encountered".
-android-tools = "32.3.1"
+android-tools = "32.5.3"
 apache-commons = "1.28.0"
 asm = "9.10.1"
 bouncycastle = "1.86"
 clikt = "5.1.0"
-compose-hot-reload-version = "1.2.0" # AUTO-UPDATED by 'do syncVersions' - DO NOT RENAME NOR UPDATE HERE
+compose-hot-reload-version = "1.3.0" # AUTO-UPDATED by 'do syncVersions' - DO NOT RENAME NOR UPDATE HERE
 eclipse-jgit = "7.8.0.202609011348-r"
 google-services = "4.5.0"
-gradle-toolingApi = "9.8.0"
-gradleplugins-gradle-api = "8.11.1" # Limited by https://mvnrepository.com/artifact/dev.gradleplugins/gradle-api
+gradle = "9.9.3"
 intellij-async-profiler = "4.5-0"
 intellij-fastutil = "8.5.18-jb1" # aligned with IntelliJ platform - see https://code.jetbrains.team/p/ij/repositories/ultimate/files/261.26222/community/.idea/libraries/fastutil_min.xml
 intellij-parsing = "0.3.154"
 intellij-platform = "261.26222.65"
 intellij-xcodemodel = "241.14980"
+javax-inject = "1"
 jetbrains-annotations = "26.1.0"
-jetbrains-fus = "2.0.250"
+jetbrains-fus = "2.0.253"
 jna = "5.19.1"
+jspecify = "1.0.1"
 junit-jupiter = "6.1.3" # The one used for Amper's own tests, not for users, so we can bump
 junit5-platform = "1.14.3" # AUTO-UPDATED by 'do syncVersions' - DO NOT RENAME NOR UPDATE HERE
 kaml = "0.104.0"
-kotlin = "2.4.20" # AUTO-UPDATED by 'do syncVersions' - DO NOT RENAME NOR UPDATE HERE
-kotlin-aa = "2.4.10" # See KTC-5968 for why this is separate
-kotlin-bta = "2.4.20" # Should be at least as high as default Kotlin version for users (this is covered with a test)
+kotlin-default-for-users = "2.5.0" # AUTO-UPDATED by 'do syncVersions' - DO NOT RENAME NOR UPDATE HERE
+kotlin-tools = "2.5.0" # Should be at least as high as default Kotlin version for users (this is covered with a test)
 kotlinpoet = "2.4.0"
 kotlinx-coroutines = "1.10.2" # aligned with IntelliJ platform - see https://code.jetbrains.team/p/ij/repositories/ultimate/files/261.26222/.idea/libraries/kotlinx_coroutines_core.xml
 kotlinx-datetime = "0.8.0"
-kotlinx-serialization = "1.11.0"
 ktor = "3.4.1" # aligned with IntelliJ platform - see https://code.jetbrains.team/p/ij/repositories/ultimate/files/261.26222/.idea/libraries/ktor_client_core.xml
 maven = "3.9.16"
-maven-plugin-annotations = "3.16.0"
 maven-reporting = "4.0.0"
 maven-resolver = "1.9.27"
 maven-site-plugin = "3.22.0"
-mordant = "3.1.0"
+mordant = "3.1.1"
 opentelemetry = "1.66.0"
 playwright = "1.61.0"
 slf4j = "2.0.20"
+snakeyaml = "2.7"
 systemstubs = "2.1.8"
 teamcity-servicemessages = "2026.3"
 tinylog = "2.8.0"
+tomlj = "2.2.0"
 xmlutil-serialization = "0.86.2"
 xz = "1.12"
 
@@ -60,7 +60,6 @@ android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref
 android-tools-builder-model = { module = "com.android.tools.build:builder-model", version.ref= "agp" }
 android-tools-common = { module = "com.android.tools:common", version.ref = "android-tools" }
 android-tools-ddmlib = { module = "com.android.tools.ddms:ddmlib", version.ref = "android-tools" }
-android-tools-sdkCommon = { module = "com.android.tools:sdk-common", version.ref = "android-tools" }
 android-tools-sdklib = { module = "com.android.tools:sdklib", version.ref = "android-tools" }
 apacheCommons-compress = { module = "org.apache.commons:commons-compress", version.ref = "apache-commons" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
@@ -74,8 +73,11 @@ clikt-markdown = { module = "com.github.ajalt.clikt:clikt-markdown", version.ref
 compose-hot-reload-core = { module = "org.jetbrains.compose.hot-reload:hot-reload-core", version.ref = "compose-hot-reload-version" }
 compose-hot-reload-orchestration = { module = "org.jetbrains.compose.hot-reload:hot-reload-orchestration", version.ref = "compose-hot-reload-version" }
 google-services-gradle-plugin =  { module = "com.google.gms:google-services", version.ref = "google-services" }
-gradle-api =  { module = "dev.gradleplugins:gradle-api", version.ref = "gradleplugins-gradle-api" }
-gradle-toolingApi = { module = "org.gradle:gradle-tooling-api", version.ref = "gradle-toolingApi" }
+# The artifact published by Gradle themselves is experimental, discouraged, and requires Gradle capabilities support:
+# https://github.com/gradle/gradle/issues/29483#issuecomment-2791668178
+# So we use the one published by the IntelliJ team.
+gradle-api =  { module = "org.jetbrains.intellij.deps:gradle-api", version.ref = "gradle" }
+gradle-toolingApi = { module = "org.gradle:gradle-tooling-api", version.ref = "gradle" }
 intellij-amper-xcodemodel = { module = "com.jetbrains.intellij.amper:amper-deps-proprietary-xcode-model-squashed", version.ref = "intellij-xcodemodel" }
 intellij-deps-asyncProfiler = { module = "org.jetbrains.intellij.deps:async-profiler", version.ref = "intellij-async-profiler" }
 intellij-deps-fastutil = { module = "org.jetbrains.intellij.deps.fastutil:intellij-deps-fastutil", version.ref = "intellij-fastutil" }
@@ -86,6 +88,7 @@ intellij-platform-core = { module = "com.jetbrains.intellij.platform:core", vers
 intellij-platform-coreImpl = { module = "com.jetbrains.intellij.platform:core-impl", version.ref = "intellij-platform" }
 intellij-platform-util = { module = "com.jetbrains.intellij.platform:util", version.ref = "intellij-platform" }
 intellij-platform-utilEx = { module = "com.jetbrains.intellij.platform:util-ex", version.ref = "intellij-platform" }
+javax-inject = { module = "javax.inject:javax.inject", version.ref = "javax-inject" }
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrains-annotations" }
 jetbrains-fus-api = { module = "com.jetbrains.fus.reporting:fus-api", version.ref = "jetbrains-fus" }
 jetbrains-fus-scheme = { module = "com.jetbrains.fus.reporting:scheme", version.ref = "jetbrains-fus" }
@@ -93,29 +96,23 @@ jetbrains-fus-serialization-kotlin = { module = "com.jetbrains.fus.reporting:ser
 jetbrains-fus-validation = { module = "com.jetbrains.fus.reporting:ap-validation-all", version.ref = "jetbrains-fus" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit-jupiter" }
 junit-jupiter-params = { module = "org.junit.jupiter:junit-jupiter-params", version.ref = "junit-jupiter" }
 junit5-platform-engine = { module = "org.junit.platform:junit-platform-engine", version.ref = "junit5-platform" }
 junit5-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit5-platform" }
-kotlin-analysis-api-fir-for-ide = { module = "org.jetbrains.kotlin:low-level-api-fir-for-ide", version.ref = "kotlin-aa" }
-kotlin-analysis-api-for-ide = { module = "org.jetbrains.kotlin:analysis-api-for-ide", version.ref = "kotlin-aa" }
-kotlin-analysis-api-impl-base-for-ide = { module = "org.jetbrains.kotlin:analysis-api-impl-base-for-ide", version.ref = "kotlin-aa" }
-kotlin-analysis-api-k2-for-ide = { module = "org.jetbrains.kotlin:analysis-api-k2-for-ide", version.ref = "kotlin-aa" }
-kotlin-analysis-api-platform-interface-for-ide = { module = "org.jetbrains.kotlin:analysis-api-platform-interface-for-ide", version.ref = "kotlin-aa" }
-kotlin-analysis-api-standalone-for-ide = { module = "org.jetbrains.kotlin:analysis-api-standalone-for-ide", version.ref = "kotlin-aa" }
-kotlin-buildToolsApi = { module = "org.jetbrains.kotlin:kotlin-build-tools-api", version.ref = "kotlin-bta" }
-kotlin-buildToolsCompat = { module = "org.jetbrains.kotlin:kotlin-build-tools-compat", version.ref = "kotlin-bta" }
-kotlin-compiler = { module = "org.jetbrains.kotlin:kotlin-compiler", version.ref = "kotlin-aa" }
-kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
+kotlin-analysis-api = { module = "org.jetbrains.kotlin:kotlin-analysis-api", version.ref = "kotlin-tools" }
+kotlin-analysis-apiSurface = { module = "org.jetbrains.kotlin:kotlin-analysis-api-surface", version.ref = "kotlin-tools" }
+kotlin-buildToolsApi = { module = "org.jetbrains.kotlin:kotlin-build-tools-api", version.ref = "kotlin-tools" }
+kotlin-buildToolsCompat = { module = "org.jetbrains.kotlin:kotlin-build-tools-compat", version.ref = "kotlin-tools" }
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin-default-for-users" }
+kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin-default-for-users" }
 kotlin-poet = { module = "com.squareup:kotlinpoet", version.ref = "kotlinpoet" }
-kotlin-symbol-light-classes-for-ide = { module = "org.jetbrains.kotlin:symbol-light-classes-for-ide", version.ref = "kotlin-aa" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-debug = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-debug", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-slf4j = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-datetime = { module="org.jetbrains.kotlinx:kotlinx-datetime", version.ref="kotlinx-datetime" }
-kotlinx-serialization-json = {module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref="kotlinx-serialization" }
-ktor-client-auth = { module = "io.ktor:ktor-client-auth", version.ref = "ktor" }
 ktor-client-contentNegotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-encoding = { module = "io.ktor:ktor-client-encoding", version.ref = "ktor" }
@@ -123,15 +120,12 @@ ktor-client-java = { module = "io.ktor:ktor-client-java", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
-ktor-server-contentNegotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
 ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
-ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
 maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "maven" }
 maven-compat = { module = "org.apache.maven:maven-compat", version.ref = "maven" }
 maven-core = { module = "org.apache.maven:maven-core", version.ref = "maven" }
 maven-model = { module = "org.apache.maven:maven-model", version.ref = "maven" }
-maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "maven-plugin-annotations" }
 maven-reporting = { module = "org.apache.maven.reporting:maven-reporting-impl", version.ref = "maven-reporting" }
 maven-resolver-api = { module = "org.apache.maven.resolver:maven-resolver-api", version.ref = "maven-resolver" }
 maven-resolver-connectorBasic = { module = "org.apache.maven.resolver:maven-resolver-connector-basic", version.ref = "maven-resolver" }
@@ -150,11 +144,11 @@ opentelemetry-sdkTrace = { module = "io.opentelemetry:opentelemetry-sdk-trace", 
 org-eclipse-jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "eclipse-jgit" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 system-stubs-jupiter = { module = "uk.org.webcompere:system-stubs-jupiter", version.ref = "systemstubs" }
 teamcity-serviceMessages = { module = "org.jetbrains.teamcity:serviceMessages", version.ref = "teamcity-servicemessages" }
-tinylog-api = { module = "org.tinylog:tinylog-api-kotlin", version.ref = "tinylog" }
 tinylog-impl = { module = "org.tinylog:tinylog-impl", version.ref = "tinylog" }
-tinylog-jul = { module = "org.tinylog:jul-tinylog", version.ref = "tinylog" }
 tinylog-slf4j = { module = "org.tinylog:slf4j-tinylog", version.ref = "tinylog" }
+tomlj = { module = "org.tomlj:tomlj", version.ref = "tomlj" }
 xmlutil-serialization = { module = "io.github.pdvrieze.xmlutil:serialization", version.ref = "xmlutil-serialization" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }

@@ -4,13 +4,12 @@
 
 package org.jetbrains.amper.tasks.compose
 
+import org.apache.maven.artifact.versioning.ComparableVersion
 import org.jetbrains.amper.BuildPrimitives
 import org.jetbrains.amper.core.AmperUserCacheRoot
 import org.jetbrains.amper.core.extract.extractFileToCacheLocation
 import org.jetbrains.amper.frontend.AmperModule
 import org.jetbrains.amper.frontend.schema.effectiveArtifactId
-import org.jetbrains.amper.tasks.ResolveExternalDependenciesTask
-import org.jetbrains.amper.tasks.TaskResult
 import org.jetbrains.amper.tasks.rootFragment
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -27,6 +26,22 @@ internal const val COMPOSE_RESOURCES_DIR = "composeResources"
 // TODO Fix that with new frontend!
 internal fun isComposeEnabledFor(module: AmperModule) =
     module.commonSettings.compose.enabled
+
+/**
+ * The first version of Compose Multiplatform that provides the `@ResourceContentHash` annotation in its resources
+ * library.
+ */
+private val FirstComposeVersionWithResourceContentHash = ComparableVersion("1.10.0-alpha01")
+
+/**
+ * Whether the resource accessors can be annotated with `@ResourceContentHash` when using the given [composeVersion].
+ *
+ * Compose Hot Reload relies on this annotation to find out which resources changed. The Compose Multiplatform Gradle
+ * plugin always generates it, because it is released together with the library that declares the annotation, but we
+ * support older versions of Compose as well, in which the generated code would not compile.
+ */
+internal fun isResourceContentHashSupported(composeVersion: String): Boolean =
+    ComparableVersion(composeVersion) >= FirstComposeVersionWithResourceContentHash
 
 /**
  * The package of the generated `Res` class of this module, which is also the name of the directory the resources of
@@ -80,14 +95,6 @@ private fun AmperModule.inferPackageNameFromModule(): List<String> = listOf(user
 private fun String.asUnderscoredIdentifier(): String =
     replace('-', '_')
         .let { if (it.isNotEmpty() && it.first().isDigit()) "_$it" else it }
-
-/**
- * The KMP resources archives published by the external dependencies, as resolved by the tasks we depend on.
- */
-internal fun List<TaskResult>.kmpResourcesArchives(): List<Path> = this
-    .filterIsInstance<ResolveExternalDependenciesTask.Result>()
-    .flatMap { it.kmpResourcesArchives }
-    .distinct()
 
 /**
  * The Compose resources of the modules that already merged theirs, one origin per module: they are kept apart to be

@@ -1,0 +1,11 @@
+product: jvm/lib
+
+apply:
+  - //sources/common.module-template.yaml
+  - //sources/can-have-pre-release-flags.module-template.yaml
+
+dependencies:
+  - $libs.org.eclipse.jgit: exported
+
+test-dependencies:
+  - $libs.slf4j.simple # for JGit logging

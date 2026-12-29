@@ -8,48 +8,61 @@ description: |
 
 apply:
   - //sources/common.module-template.yaml
+  - //sources/can-have-pre-release-flags.module-template.yaml
 
 pluginInfo:
   settingsClass: ProjectCommandsSettings
 
 dependencies:
   - //sources/libraries/async-processes
+  - //sources/libraries/jgit-extended
+  - //sources/libraries/youtrack-client
   - $libs.kotlinx.coroutines.core
+  - $libs.ktor.client.java
+  - $libs.org.eclipse.jgit
+  - $libs.slf4j.simple: runtime-only
 
 plugins:
   project-commands:
     enabled: true
     versions:
-      bootstrapVersion: 0.14.0-dev-4583 # AUTO-UPDATED BY THE CI
+      bootstrapVersion: 0.16.0-dev-4735 # AUTO-UPDATED BY THE CI
       # To find the latest version, check:
       # https://api.azul.com/metadata/v1/zulu/packages/?java_version=25&java_package_type=jre&latest=true&release_status=ga&page=1&page_size=1
       amperJre:
-        zuluDistro: 25.38.107
-        java: 25.0.5
+        zuluDistro: 25.38.201
+        # Do not include the build number here ("+N" suffix)
+        java: 25.0.5.1
       # We keep JUnit 5 here for now (so platform 1.14), because JUnit platform 6 requires Java 17, and we're not ready
       # to lower our minimum supported JDK to 17 right now.
       minSupportedJUnitPlatform: 1.14.3
       defaultsForUsers:
         android:
-          # Releases: https://developer.android.com/tools/releases/build-tools
+          # Releases: https://developer.android.com/tools/releases/build-tools (it seems it's not updated since 2023)
           # This somewhat depends on the AGP version—it shouldn't be _less_ than the default supported by the AGP (but can be higher):
           # https://developer.android.com/build/releases/agp-9-3-0-release-notes
           # We still might want to keep it updated and somewhat on par with compile SDK (but, apparently, it doesn't have to be)
+          # A good source of truth for available build tools versions:
+          # https://dl.google.com/android/repository/repository2-3.xml (look for `build-tools;`)
           buildTools: 37.0.0
           # https://developer.android.com/about/versions
           # There is also this link: https://developer.android.com/tools/releases/platforms, however, it seems to be updated with a delay
           # It might be worth also checking https://apilevels.com/ for the latest stable.
-          compileApiLevel: 37
+          compileApiLevelMajor: 37
+          compileApiLevelMinor: 2
+          # https://github.com/google/desugar_jdk_libs/blob/master/CHANGELOG.md
+          # The desugar library spec format must be supported by the D8 version bundled with our AGP (see 'agp' in libs.versions.toml).
+          desugarJdkLibs: 2.1.5
           # https://apilevels.com/ or Android Studio Project wizard should be consulted to choose the default.
           # Also, you might refer to [com.android.sdklib.SdkVersionInfo.RECOMMENDED_MIN_SDK_VERSION].
           minApiLevel: 24
         # https://github.com/JetBrains/compose-multiplatform/releases
         # Also, update the mapping between Compose and Material3 versions in composeMaterial3VersionForCMPVersion()
-        compose: 1.12.1
+        compose: 1.13.0
         # https://github.com/JetBrains/compose-hot-reload/releases
-        composeHotReload: 1.2.0
+        composeHotReload: 1.3.0
         # https://github.com/Kotlin/dataframe/releases
-        dataframe: 1.0.0-rc01
+        dataframe: 1.0.0-rc02
         # https://www.oracle.com/nl/java/technologies/downloads/
         jdk: 25
         # https://github.com/junit-team/junit-framework/releases
@@ -57,15 +70,15 @@ plugins:
         # https://kotlinlang.org/docs/releases.html
         # Also check AGP compatibility: https://developer.android.com/build/kotlin-support
         # Also check/update JDK compatibility: [KotlinVersionDoesNotSupportJvmTargetFactory] and [KotlinVersionDoesNotSupportJvmTargetDiagnosticsTest].
-        kotlin: 2.4.20
+        kotlin: 2.5.0
         # https://github.com/Kotlin/kotlinx-rpc/releases
         kotlinxRpc: 0.10.4
         # https://github.com/Kotlin/kotlinx.serialization/releases
-        kotlinxSerialization: 1.11.0
+        kotlinxSerialization: 1.13.0
         # https://github.com/google/ksp/releases
-        ksp: 2.3.12
+        ksp: 2.3.14
         # https://github.com/ktorio/ktor/releases
-        ktor: 3.6.0
+        ktor: 3.6.2
         # https://projectlombok.org/download
         lombok: 1.18.48
         # https://spring.io/projects/spring-boot#learn

@@ -4,11 +4,12 @@
 
 package org.jetbrains.amper.frontend.helpers
 
-import com.intellij.psi.PsiFile
 import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
-import org.jetbrains.amper.problems.reporting.FileWithRangesBuildProblemSource
+import org.jetbrains.amper.problems.reporting.FileWithRangeBuildProblemSource
 import org.jetbrains.amper.problems.reporting.MultipleLocationsBuildProblemSource
+import org.jetbrains.amper.problems.reporting.Position
+import org.jetbrains.amper.stdlib.collections.forEachEndAware
 import java.nio.file.Path
 
 private const val DIAGNOSTIC_START_LB = "<!"
@@ -23,15 +24,13 @@ private val R_DIAG_END = Regex.escape(DIAGNOSTIC_END)
 private val DIAGNOSTIC_REGEX = """$R_DIAG_END|$R_DIAG_START_LB(.*?)$R_DIAG_START_RB"""
     .toRegex(RegexOption.DOT_MATCHES_ALL)
 
-fun PsiFile.removeDiagnosticAnnotations(): PsiFile {
-    val newFile = copy() as PsiFile
-    val newText = newFile.text.removeDiagnosticAnnotations()
-    val document = newFile.viewProvider.document
-    document.setText(newText)
-    return newFile
-}
-
-private fun String.removeDiagnosticAnnotations(): String {
+/**
+ * Removes the expected-diagnostic annotations (`<!...!>` and `<!>`) from the given text.
+ *
+ * The test input files carry the annotations, but the frontend must parse the text without them, and the reported
+ * positions are calculated against the cleared text.
+ */
+internal fun String.removeDiagnosticAnnotations(): String {
     return replace(DIAGNOSTIC_REGEX, "")
 }
 
@@ -50,17 +49,18 @@ fun annotateTextWithDiagnostics(
         }
     }
 
-    val [diagnosticsWithOffsetsUntyped, diagnosticsWithoutOffsets] = locationToDiagnosticMap.partition { [source] ->
-        source is FileWithRangesBuildProblemSource
+    val [diagnosticsWithRangesUntyped, diagnosticsWithoutRanges] = locationToDiagnosticMap.partition { [source] ->
+        source is FileWithRangeBuildProblemSource
     }
     @Suppress("UNCHECKED_CAST") // we just checked this
-    val diagnosticsWithOffsets = diagnosticsWithOffsetsUntyped as List<Pair<FileWithRangesBuildProblemSource, BuildProblem>>
+    val diagnosticsWithRanges = diagnosticsWithRangesUntyped as List<Pair<FileWithRangeBuildProblemSource, BuildProblem>>
 
+    val diagnosticsInOriginFile = diagnosticsWithoutRanges
+        .filter { [source] -> source is FileBuildProblemSource && source.file == origin }
+        .map { it.second }
     return buildString {
-        appendFileDiagnostics(diagnosticsWithoutOffsets.filter { [source] ->
-            source is FileBuildProblemSource && source.file == origin
-        }.map { it.second }, sanitizeDiagnostic)
-        appendFileTextDecoratedWithDiagnostics(origin, intoText, diagnosticsWithOffsets, sanitizeDiagnostic)
+        appendFileDiagnostics(diagnosticsInOriginFile, sanitizeDiagnostic)
+        appendFileTextDecoratedWithDiagnostics(origin, intoText, diagnosticsWithRanges, sanitizeDiagnostic)
     }
 }
 
@@ -73,53 +73,54 @@ private fun StringBuilder.appendFileDiagnostics(
             .then(compareBy { it.message })
     )
 
-    for (diagnostic in sortedDiagnostics) {
+    sortedDiagnostics.forEachEndAware { isLast, diagnostic ->
         append(DIAGNOSTIC_START_LB)
         append(diagnostic.renderWithSanitization(sanitizeDiagnostic))
         append(DIAGNOSTIC_START_RB)
-        appendLine(DIAGNOSTIC_END)
+        append(DIAGNOSTIC_END)
+        if (!isLast) {
+            appendLine()
+        }
     }
 }
 
 private fun BuildProblem.renderWithSanitization(sanitizeDiagnostic: (String) -> String): String =
     sanitizeDiagnostic("[$level] $message".replace("\n", " "))
 
-private data class DiagnosticPoint(val offset: Int, val isStart: Boolean, val problem: BuildProblem)
-
-private val diagnosticComparator =
-    compareBy<Pair<FileWithRangesBuildProblemSource, BuildProblem>> { it.first.offsetRange.first }
-        .thenBy { it.first.offsetRange.last }
-        .thenBy { it.second.message }
+private data class DiagnosticPoint(val position: Position, val isStart: Boolean, val problem: BuildProblem)
 
 private fun StringBuilder.appendFileTextDecoratedWithDiagnostics(
     origin: Path,
     clearedText: String,
-    diagnostics: List<Pair<FileWithRangesBuildProblemSource, BuildProblem>>,
+    diagnostics: List<Pair<FileWithRangeBuildProblemSource, BuildProblem>>,
     sanitizeDiagnostic: (String) -> String,
 ) {
-    val sortedDiagnostics = diagnostics.sortedWith(diagnosticComparator)
-
-    val diagnosticPoints: List<DiagnosticPoint> = sortedDiagnostics.flatMap { [source, diagnostic] ->
-        if (source.file == origin) {
-            val startOffset = source.offsetRange.first
-            val endOffset = source.offsetRange.last
-            listOf(DiagnosticPoint(startOffset, true, diagnostic), DiagnosticPoint(endOffset, false, diagnostic))
-        } else emptyList()
-    }.sortedBy { it.offset }
-
-    var lastOffset = 0
-    diagnosticPoints.forEach { (offset, isStart, problem) ->
-        append(clearedText, lastOffset, offset)
-        lastOffset = offset
-        if (isStart) {
-            append(DIAGNOSTIC_START_LB)
-            append(problem.renderWithSanitization(sanitizeDiagnostic))
-            append(DIAGNOSTIC_START_RB)
-        } else {
-            append(DIAGNOSTIC_END)
+    val diagnosticPoints: List<DiagnosticPoint> = diagnostics
+        .filter { [source] -> source.file == origin }
+        .sortedWith(
+            compareBy<Pair<FileWithRangeBuildProblemSource, BuildProblem>> { it.first.range.start }
+                .thenBy { it.first.range.end }
+                .thenBy { it.second.message }
+        )
+        .flatMap { [source, diagnostic] ->
+            listOf(
+                DiagnosticPoint(source.range.start, true, diagnostic),
+                DiagnosticPoint(source.range.end, false, diagnostic),
+            )
         }
+        // A stable sort, so that the order above is kept for the points at the same position
+        .sortedBy { it.position }
+
+    val lines = clearedText.lines().map { StringBuilder(it) }
+    // The points are inserted one-by-one starting from the end of the text,
+    // so the insertions don't shift the positions of the points that are not inserted yet (e.g. in the same line)
+    for (point in diagnosticPoints.asReversed()) {
+        val marker = if (point.isStart) {
+            DIAGNOSTIC_START_LB + point.problem.renderWithSanitization(sanitizeDiagnostic) + DIAGNOSTIC_START_RB
+        } else {
+            DIAGNOSTIC_END
+        }
+        lines[point.position.line].insert(point.position.column, marker)
     }
-    if (lastOffset < clearedText.length) {
-        append(clearedText, lastOffset, clearedText.length)
-    }
+    lines.joinTo(this, "\n")
 }

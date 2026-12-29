@@ -4,19 +4,18 @@
 
 package org.jetbrains.amper.frontend.catalogs
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.amper.core.UsedInIdePlugin
 import org.jetbrains.amper.frontend.SchemaBundle
 import org.jetbrains.amper.frontend.VersionCatalog
 import org.jetbrains.amper.frontend.api.BuiltinCatalogTrace
-import org.jetbrains.amper.frontend.api.PsiTrace
+import org.jetbrains.amper.frontend.api.FileTrace
 import org.jetbrains.amper.frontend.api.ResolvedReferenceTrace
 import org.jetbrains.amper.frontend.api.Trace
 import org.jetbrains.amper.frontend.api.TraceableString
 import org.jetbrains.amper.frontend.api.TransformedValueTrace
 import org.jetbrains.amper.frontend.asBuildProblemSource
+import org.jetbrains.amper.frontend.asFileBuildProblemSource
 import org.jetbrains.amper.frontend.diagnostics.FrontendDiagnosticId
-import org.jetbrains.amper.frontend.messages.PsiBuildProblem
 import org.jetbrains.amper.frontend.reportBundleError
 import org.jetbrains.amper.frontend.schema.ExternalMavenDependency
 import org.jetbrains.amper.frontend.schema.toMavenCoordinates
@@ -31,8 +30,10 @@ import org.jetbrains.amper.frontend.tree.TreeTransformer
 import org.jetbrains.amper.frontend.tree.copy
 import org.jetbrains.amper.frontend.types.SchemaType
 import org.jetbrains.amper.frontend.types.generated.*
+import org.jetbrains.amper.problems.reporting.BuildProblem
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.DiagnosticId
+import org.jetbrains.amper.problems.reporting.FileBuildProblemSource
 import org.jetbrains.amper.problems.reporting.Level
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.annotations.Nls
@@ -106,9 +107,9 @@ internal class CatalogVersionsSubstitutor(
 context(problemReporter: ProblemReporter)
 private fun VersionCatalog.findInCatalogWithReport(key: String, keyTrace: Trace?): TraceableString? {
     val value = findInCatalog(key)
-    if (value == null && keyTrace is PsiTrace) {
+    if (value == null && keyTrace is FileTrace) {
         problemReporter.reportBundleError(
-            source = keyTrace.psiElement.asBuildProblemSource(),
+            source = keyTrace.asBuildProblemSource(),
             diagnosticId = FrontendDiagnosticId.NoCatalogValue,
             messageKey = when {
                 // TODO: This is incorrect, as Compose might be actually enabled, but the catalog reference is wrong.
@@ -122,34 +123,16 @@ private fun VersionCatalog.findInCatalogWithReport(key: String, keyTrace: Trace?
             key,
         )
     }
-    if (value != null && key == "compose.material3" && keyTrace is PsiTrace) {
-        // TODO change to conditional/disabled catalog entry, when it is possible
-        checkComposeMaterial3UnknownVersionMapping(value, keyTrace)
-    }
     return value
 }
 
-/**
- * Reports a warning when `$compose.material3` is used with a Compose version that doesn't have
- * a known Material3 version mapping.
- */
-context(problemReporter: ProblemReporter)
-private fun checkComposeMaterial3UnknownVersionMapping(value: TraceableString, keyTrace: PsiTrace) {
-    val catalogTrace = value.trace as? BuiltinCatalogTrace ?: return
-    val versionTrace = catalogTrace.version.trace as? TransformedValueTrace ?: return
-
-    if (versionTrace.description.contains(UNKNOWN_COMPOSE_MATERIAL3_VERSION_DESCRIPTION_PREFIX)) {
-        problemReporter.reportMessage(ComposeMaterial3UnknownVersionMappingProblem(keyTrace.psiElement, versionTrace))
-    }
-}
-
 class ComposeMaterial3UnknownVersionMappingProblem(
-    override val element: PsiElement,
+    override val source: FileBuildProblemSource,
     @UsedInIdePlugin val composeVersionTrace: TransformedValueTrace,
-) : PsiBuildProblem(
-    level = Level.Warning,
-    type = BuildProblemType.Generic,
-) {
+) : BuildProblem {
+    override val level: Level = Level.Warning
+    override val type: BuildProblemType = BuildProblemType.Generic
+
     val composeVersion: String = composeVersionTrace.sourceValue.toString()
 
     override val diagnosticId: DiagnosticId = FrontendDiagnosticId.ComposeMaterial3UnknownVersionMapping

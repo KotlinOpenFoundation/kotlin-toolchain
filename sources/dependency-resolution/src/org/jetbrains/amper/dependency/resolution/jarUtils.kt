@@ -7,46 +7,47 @@ package org.jetbrains.amper.dependency.resolution
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.amper.dependency.resolution.files.fileOperationWithRetry
-import java.io.FileInputStream
-import java.io.IOException
+import org.jetbrains.amper.jar.copyZipDirectoryTo
+import org.jetbrains.amper.jar.listDirectSubdirectoriesOf
+import org.jetbrains.amper.jar.useZipEntryStream
+import org.jetbrains.amper.jar.useZipFile
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.file.Path
-import java.util.jar.JarEntry
-import java.util.jar.JarFile
-import java.util.jar.JarInputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
 internal suspend fun readJarEntry(jarPath: Path, entryPath: String) : String? =
     withJarEntry(jarPath, entryPath) { jarInputStream ->
-        InputStreamReader(jarInputStream).use {
+        jarInputStream?.reader()?.use {
             it.readText()
         }
     }
 
-internal suspend fun hasJarEntry(jarPath: Path, entryPath: String) : Boolean? =
-    withJarEntry(jarPath, entryPath) { _ -> true }
+internal suspend fun hasJarEntry(jarPath: Path, entryPath: String) : Boolean =
+    withJarEntry(jarPath, entryPath) { it != null }
 
 /**
- * Find an entry with the given [entryPath] in the given [jarPath] and run the lambda [block] on it.
+ * Finds the entry at [entryPath] in the JAR at the given [jarPath], and runs [block] with an [InputStream] to access
+ * the contents of the entry.
  *
- * @return null if the entry is not found, and result of the given [block] otherwise
+ * If there is no such entry, [block] is called with `null` as parameter, and is free to interpret this as it sees fit.
+ *
+ * Both the input stream and the file are automatically closed after [block] returns, so [block] doesn't need to close
+ * them.
+ *
+ * @return the result from [block]
  */
-suspend fun <T> withJarEntry(jarPath: Path, entryPath: String, block: suspend (InputStream) -> T) : T? {
+suspend fun <T> withJarEntry(jarPath: Path, entryPath: String, block: suspend (InputStream?) -> T) : T {
     contract {
         callsInPlace(block, InvocationKind.UNKNOWN)
 //         returnsResultOf(block)
     }
     return fileOperationWithRetry(jarPath) {
-        val jarFile = it.toJarFile()
-        jarFile.use {
-            val jarEntry: JarEntry = jarFile.getJarEntry(entryPath) ?: return@fileOperationWithRetry null
-            jarFile.getInputStream(jarEntry).use { stream ->
+        it.useZipFile { zipFile ->
+            zipFile.useZipEntryStream(entryPath) { stream ->
                 block(stream)
             }
         }
@@ -54,112 +55,35 @@ suspend fun <T> withJarEntry(jarPath: Path, entryPath: String, block: suspend (I
 }
 
 /**
- * It takes a subfolder with the path <code>jarEntryDir<code> from given <code>srcJar<code>,
- *     copy its content right into the root of a new Jar archive,
- *     and then writes resulted Jar archive to the given FileChannel.
+ * Takes a subfolder with the path [jarEntryDir] from the given [srcJar],
+ * copies its content right into the root of a new JAR archive,
+ * and then writes resulting JAR archive to the given [fileChannel].
+ *
+ * Reading [srcJar] is retried while it fails, e.g., because the jar is locked right after being downloaded.
  */
 @Throws(Exception::class)
 suspend fun copyJarEntryDirToJar(fileChannel: FileChannel, jarEntryDir: String, srcJar: Path) {
-    withContext(Dispatchers.IO) {
-        // write subfolder of
-        Channels.newOutputStream(fileChannel).also { stream ->
-            // there is no need to close the output stream
-            // since it is channel-based, and the channel itself is closed on the caller side
-            ZipOutputStream(stream).also { out ->
-                val buffer = ByteArray(4096)
-
-                val writtenPaths = mutableSetOf<String>()
-                JarInputStream(FileInputStream(srcJar.toFile())).use { jarInputStream ->
-                    var entry: JarEntry? = jarInputStream.nextJarEntry
-
-                    while (entry != null) {
-                        if (entry.name.startsWith("$jarEntryDir/")) {
-                            val newEntryName = entry.name.removePrefix("$jarEntryDir/")
-                            if (!newEntryName.isBlank() && writtenPaths.add(newEntryName)) {
-                                if (entry.isDirectory) {
-                                    addDirectoryEntry(out, newEntryName)
-                                } else {
-                                    copyJarEntry(jarInputStream, entry, newEntryName, out, buffer)
-                                }
-                            }
-                        }
-                        entry = jarInputStream.nextJarEntry
-                    }
-                    out.finish()
-                }
-            }
+    fileOperationWithRetry(srcJar) {
+        // A failed attempt could have written a part of the archive already
+        fileChannel.truncate(0).position(0)
+        // there is no need to close the output stream
+        // since it is channel-based, and the channel itself is closed on the caller side
+        it.useZipFile { zip ->
+            zip.copyZipDirectoryTo(jarEntryDir, ZipOutputStream(Channels.newOutputStream(fileChannel)))
         }
     }
 }
 
-private fun copyJarEntry(
-    jarInputStream: JarInputStream,
-    sourceEntry: ZipEntry,
-    newEntryName: String,
-    out: ZipOutputStream,
-    buffer: ByteArray
-) {
-    val newEntry = JarEntry(newEntryName)
-
-    if (sourceEntry.method == JarEntry.STORED) {
-        newEntry.method = ZipEntry.STORED
-        newEntry.size = sourceEntry.size
-        newEntry.crc = sourceEntry.crc
-    }
-    newEntry.time = System.currentTimeMillis()
-    newEntry.extra = sourceEntry.extra
-
-    out.putNextEntry(newEntry)
-
-    while (true) {
-        val read = jarInputStream.read(buffer)
-        if (read < 0) break
-        out.write(buffer, 0, read)
-    }
-    out.closeEntry()
-}
-
-@Throws(IOException::class)
-private fun addDirectoryEntry(output: ZipOutputStream, relativePath: String) {
-    val e = ZipEntry(relativePath)
-    e.method = ZipEntry.STORED
-    e.size = 0
-    e.crc = 0
-    output.putNextEntry(e)
-    output.closeEntry()
-}
-
-fun Path.toJarFile() = JarFile(toFile())
-
-suspend fun getNestedDirectories(srcJar: Path, directory: String? = null): Set<String> {
-    val rootDirectories = mutableSetOf<String>()
+/**
+ * Returns the names of the direct subdirectories of the directory at [directoryPath] (relative to the root of JAR file
+ * at the given [jarPath]).
+ *
+ * Because [directoryPath] is relative to the root of the archive, passing the empty path or `"."` denotes the root
+ * directory, thus top-level directory names are returned in this case.
+ */
+suspend fun getNestedDirectories(jarPath: Path, directoryPath: Path): Set<String> =
     withContext(Dispatchers.IO) {
-        val srcJarFile = srcJar.toJarFile()
-        srcJarFile.use { jarFile ->
-            jarFile.entries().asSequence().forEach { entry ->
-                val name = entry.name
-                if (directory == null) {
-                    // collect root directories
-                    val nameWithoutTrailingSlash = name.removeSuffix("/")
-                    if (!nameWithoutTrailingSlash.contains("/") && entry.isDirectory) {
-                        rootDirectories.add(nameWithoutTrailingSlash)
-                    }
-                } else {
-                    // collect nested directories
-                    val directoryWithTrailingSlash = directory.ensureTrailingSlash()
-                    if (name.startsWith(directoryWithTrailingSlash)) {
-                        val relativeName = name.substring(directoryWithTrailingSlash.length).trimEnd('/')
-                        if (relativeName.isNotBlank() && !relativeName.contains('/') && entry.isDirectory) {
-                            rootDirectories.add(relativeName)
-                        }
-                    }
-                }
-            }
+        jarPath.useZipFile { zipFile ->
+            zipFile.listDirectSubdirectoriesOf(directoryPath)
         }
     }
-    return rootDirectories
-}
-
-private fun String.ensureTrailingSlash(): String {
-    return if (this.endsWith('/')) this else "$this/"
-}

@@ -5,7 +5,6 @@
 package org.jetbrains.amper.dependency.resolution
 
 import org.intellij.lang.annotations.Language
-import org.jetbrains.amper.dependency.resolution.MavenRepository.Companion.MavenCentral
 import org.jetbrains.amper.dependency.resolution.diagnostics.BomDeclaredAsRegularDependency
 import org.jetbrains.amper.dependency.resolution.diagnostics.DependencyResolutionDiagnostics
 import org.jetbrains.amper.dependency.resolution.diagnostics.PlatformsAreNotSupported
@@ -318,6 +317,75 @@ class BuildGraphTest : BaseDRTest() {
             ),
             root, true, verifyMessages = true
         )
+    }
+
+    /**
+     * This test checks that a platform-specific module of a KMP library declared directly
+     * raises the root module of the library to its own version.
+     *
+     * The platform-specific module refers to the root module in the `component` section of its Gradle metadata.
+     * Without the alignment, the root module would stay at the older version
+     * (being a separate `group:module` key, it isn't aligned with its platform-specific module by itself).
+     */
+    @Test
+    fun `platform module raises its root module`() = runDrTest {
+        context().let { context ->
+            val root = listOf(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3",
+            ).toRootNode(context)
+            doTest(
+                root,
+                expected = """
+                    root
+                    ├─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4 -> 1.7.3
+                    │    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+                    │         ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3 (c)
+                    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3 (*)
+                """.trimIndent(),
+                transitive = false
+            )
+        }
+    }
+
+    /**
+     * This test checks that a platform-specific module of a KMP library declared directly
+     * constrains the root module of the library with its resolved version
+     * after the platform-specific module version is raised by conflict resolution.
+     *
+     * The constraint of the original version of the platform-specific module should be removed from the graph
+     * together with the original version.
+     */
+    @Test
+    fun `raised platform module constrains its root module with resolved version`() = runDrTest {
+        context().let { context ->
+            val root = listOf(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3",
+            ).toRootNode(context)
+            doTest(
+                root,
+                expected = """
+                    root
+                    ├─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4 -> 1.7.3
+                    ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3
+                         ╰─── org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+                """.trimIndent(),
+                transitive = false
+            )
+
+            val rootModuleConstraintVersions = root
+                .distinctBfsSequence()
+                .filterIsInstance<MavenDependencyConstraintNode>()
+                .filter { it.module == "kotlinx-coroutines-core" }
+                .map { it.version.resolve() }
+                .toSet()
+
+            assertEquals(
+                setOf("1.7.3"), rootModuleConstraintVersions,
+                "The root module should be constrained with the resolved version of the platform-specific module only"
+            )
+        }
     }
 
     /**
@@ -1344,7 +1412,7 @@ class BuildGraphTest : BaseDRTest() {
         root.distinctBfsSequence()
             .filterIsInstance<MavenDependencyNode>()
             .flatMap { it.dependency.files() }
-            .mapNotNull { it.path }
+            .mapNotNull { it.resolvedPath }
             .forEach {
                 assertEquals("jar", it.extension, "Only jar files are expected, got ${it.name}")
             }
@@ -1492,14 +1560,6 @@ class BuildGraphTest : BaseDRTest() {
     fun `check gradle metadata dependency on maven bom published without packaging type`(testInfo: TestInfo) = runSlowDrTest {
         val root = doTestByFile(
             testInfo,
-            repositories = listOf(
-                MavenCentral,
-                MavenRepository("https://www.jetbrains.com/intellij-repository/releases"),
-                MavenRepository("https://cache-redirector.jetbrains.com/intellij-dependencies"),
-                MavenRepository("https://download.jetbrains.com/teamcity-repository"),
-                MavenRepository("https://packages.jetbrains.team/maven/p/dpgpv/maven"),
-                MavenRepository("https://packages.jetbrains.team/maven/p/grazi/grazie-platform-public"),
-            ),
             scope = ResolutionScope.RUNTIME,
             dependency = listOf(
                 "com.github.ben-manes.caffeine:caffeine:3.1.2",
@@ -1694,15 +1754,15 @@ class BuildGraphTest : BaseDRTest() {
     /**
      * This test checks that a library published with the version '*-SNAPSHOT' but without maven-metadata.xml is
      * downloaded as a usual library (fallback to release flow).
-     *
-     * SNAPSHOT libraries are published to https://www.jetbrains.com/intellij-repository/snapshots
      */
     @Test
     fun `com_jetbrains_intellij_platform core-impl 263_6259_32-EAP-SNAPSHOT`(testInfo: TestInfo) = runDrTest {
-        doTestByFile(
-            testInfo,
-            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_INTELLIJ_DEPS, REDIRECTOR_INTELLIJ_SNAPSHOTS)
-        )
+        withRepository(serveRepositoryCopy(INTELLIJ_SNAPSHOTS_LOCAL_COPY)) { intellijSnapshots ->
+            doTestByFile(
+                testInfo,
+                repositories = [REDIRECTOR_MAVEN_CENTRAL, REDIRECTOR_INTELLIJ_DEPS, intellijSnapshots],
+            )
+        }
     }
 
     /**
@@ -1958,7 +2018,10 @@ class BuildGraphTest : BaseDRTest() {
         doTest(
             testInfo,
             scope = ResolutionScope.RUNTIME,
-            repositories = listOf(REDIRECTOR_MAVEN_CENTRAL, MavenRepository("https://packages.jetbrains.team/maven/p/amper/amper")),
+            repositories = listOf(
+                REDIRECTOR_MAVEN_CENTRAL,
+                MavenRepository("https://cache-redirector.jetbrains.com/packages.jetbrains.team/maven/p/amper/amper")
+            ),
             expected = """
                 root
                 ╰─── org.jetbrains.amper:amper-dr-test-bom-usages:1.0
@@ -3017,6 +3080,26 @@ class BuildGraphTest : BaseDRTest() {
         downloadAndAssertFiles(testInfo, root, verifyMessages = true)
     }
 
+    /**
+     * This test checks that the packaging type 'multi-release-jar' of dependency is successfully resolved to the downloaded JAR file
+     */
+    @Test
+    fun `one_util streamex 0_7_2`(testInfo: TestInfo) = runDrTest {
+        val root = doTest(
+            testInfo,
+            expected = """
+                root
+                ╰─── one.util:streamex:0.7.2
+            """.trimIndent()
+        )
+        assertFiles(
+            [
+                "streamex-0.7.2-sources.jar",
+                "streamex-0.7.2.jar"
+            ],
+            root, true
+        )
+    }
 
     /**
      * This test checks that a property with an empty value declared in pom.xml

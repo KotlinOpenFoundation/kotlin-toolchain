@@ -4,31 +4,31 @@
 
 package org.jetbrains.amper.frontend.contexts
 
-import com.intellij.openapi.vfs.VirtualFile
-import org.jetbrains.amper.frontend.FrontendPathResolver
+import org.jetbrains.amper.frontend.FileContentProvider
 import org.jetbrains.amper.frontend.Platform
-import org.jetbrains.amper.frontend.api.TraceableEnum
+import org.jetbrains.amper.frontend.api.TraceableValue
 import org.jetbrains.amper.frontend.api.isExplicitlySet
 import org.jetbrains.amper.frontend.asBuildProblemSource
 import org.jetbrains.amper.frontend.diagnostics.FrontendDiagnosticId
 import org.jetbrains.amper.frontend.keyValueAsBuildProblemSource
 import org.jetbrains.amper.frontend.leaves
-import org.jetbrains.amper.frontend.messages.extractPsiElementOrNull
 import org.jetbrains.amper.frontend.project.AmperFrontendProjectRoot
 import org.jetbrains.amper.frontend.reportBundleError
 import org.jetbrains.amper.frontend.schema.ModuleProduct
 import org.jetbrains.amper.frontend.schema.ProductType
+import org.jetbrains.amper.frontend.tree.TreeDiagnosticId
 import org.jetbrains.amper.frontend.tree.TreeRefiner
 import org.jetbrains.amper.frontend.tree.completeTree
 import org.jetbrains.amper.frontend.tree.instance
 import org.jetbrains.amper.frontend.tree.reading.UnknownPropertiesParsingMode
+import org.jetbrains.amper.frontend.tree.reading.YamlDocumentsCache
 import org.jetbrains.amper.frontend.tree.reading.readTree
 import org.jetbrains.amper.frontend.types.generated.*
 import org.jetbrains.amper.problems.reporting.BuildProblemType
 import org.jetbrains.amper.problems.reporting.CollectingProblemReporter
 import org.jetbrains.amper.problems.reporting.ProblemReporter
 import org.jetbrains.amper.problems.reporting.replayProblemsTo
-import org.jetbrains.yaml.psi.YAMLPsiElement
+import java.nio.file.Path
 
 val MinimalModule.unwrapAliases get() = aliases?.mapValues { it.value.leaves }.orEmpty()
 
@@ -36,8 +36,10 @@ val defaultContextsInheritance by lazy {
     PlatformsInheritance() + MainTestInheritance + DefaultInheritance
 }
 
-context(problemReporter: ProblemReporter, _: FrontendPathResolver, _: AmperFrontendProjectRoot)
-internal fun tryReadMinimalModule(moduleFilePath: VirtualFile): MinimalModuleHolder? {
+context(problemReporter: ProblemReporter, _: FileContentProvider, _: AmperFrontendProjectRoot, _: YamlDocumentsCache)
+internal fun tryReadMinimalModule(
+    moduleFilePath: Path,
+): MinimalModuleHolder? {
     val collectingReporter = CollectingProblemReporter()
     val minimalModule = context(collectingReporter) {
         val moduleTree = readTree(
@@ -46,7 +48,14 @@ internal fun tryReadMinimalModule(moduleFilePath: VirtualFile): MinimalModuleHol
             unknownPropertiesMode = UnknownPropertiesParsingMode.SkipSilently,
         )
 
-        TreeRefiner().refineTree(moduleTree, EmptyContexts).completeTree()?.instance<MinimalModule>()
+        // When the file can't be parsed as YAML at all, the tree is empty, and the diagnostics derived
+        // from it (like a missing `product:`) would only mislead: the real problem is already reported
+        // by the tree reading above, so the module is treated as unreadable without any more diagnostics.
+        if (collectingReporter.problems.none { it.diagnosticId == TreeDiagnosticId.MalformedYaml }) {
+            TreeRefiner().refineTree(moduleTree, EmptyContexts).completeTree()?.instance<MinimalModule>()
+        } else {
+            null
+        }
     }
     if (minimalModule == null) {
         // Replay errors to the original reporter if we couldn't even create the minimal module.
@@ -87,11 +96,11 @@ internal fun tryReadMinimalModule(moduleFilePath: VirtualFile): MinimalModuleHol
     )
 }
 
-private val ModuleProduct.specifiedUnsupportedPlatforms: List<TraceableEnum<Platform>>
+private val ModuleProduct.specifiedUnsupportedPlatforms: List<TraceableValue<Platform>>
     get() = platforms.filter { it.value !in type.supportedPlatforms }
 
 private fun ProblemReporter.reportUnsupportedPlatform(
-    unsupportedPlatform: TraceableEnum<Platform>,
+    unsupportedPlatform: TraceableValue<Platform>,
     productType: ProductType,
 ) {
     reportBundleError(
@@ -106,15 +115,10 @@ private fun ProblemReporter.reportUnsupportedPlatform(
 }
 
 private fun ProblemReporter.reportMissingExplicitPlatforms(product: ModuleProduct) {
-    val isYaml = product.typeDelegate.extractPsiElementOrNull()?.parent is YAMLPsiElement
     reportBundleError(
         source = product.typeDelegate.keyValueAsBuildProblemSource(),
         diagnosticId = FrontendDiagnosticId.ProductTypeHasNoDefaultPlatforms,
-        messageKey = if (isYaml) {
-            "product.type.does.not.have.default.platforms"
-        } else {
-            "product.type.does.not.have.default.platforms.amperlang"
-        },
+        messageKey = "product.type.does.not.have.default.platforms",
         product.type.schemaValue,
     )
 }

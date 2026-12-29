@@ -5,6 +5,7 @@
 package org.jetbrains.amper.agentdetection
 
 import java.nio.file.Path
+import kotlin.io.path.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -81,6 +82,7 @@ class AgentDetectionTest {
             "COPILOT_ALLOW_ALL",
             "COPILOT_GITHUB_TOKEN",
             "OPENCLAW_SHELL",
+            "PI_CODING_AGENT",
         ]
         for (marker in markers) {
             assertTrue(detect(marker to "1"), "Agent not detected for $marker")
@@ -99,26 +101,25 @@ class AgentDetectionTest {
     }
 
     @Test
-    fun `pi is detected from the PATH`() {
-        assertTrue(detect("PATH" to "/usr/bin:/home/me/.pi/agent/bin"))
-        assertTrue(detect("PATH" to "C:\\Users\\me\\.pi\\agent\\bin;C:\\Windows"))
-        assertFalse(detect("PATH" to "/usr/bin:/home/me/.pip/agent"))
+    fun `cowork alone is not enough`() {
+        assertFalse(detect("CLAUDE_CODE_IS_COWORK" to "1"))
     }
 
     @Test
-    fun `cowork alone is not enough`() {
-        assertFalse(detect("CLAUDE_CODE_IS_COWORK" to "1"))
+    fun `Codex markers take precedence over Claude markers`() {
+        assertEquals(Agent.Codex, detectAgent("CODEX_THREAD_ID" to "abc", "CLAUDE_CODE_CHILD_SESSION" to "1"))
+    }
+
+    @Test
+    fun `Pi is detected by its process marker and not by a PATH entry`() {
+        assertNull(detectAgent("PATH" to "/home/user/.pi/agent/bin"))
+        assertEquals(Agent.Pi, detectAgent("PI_CODING_AGENT" to "1"))
     }
 
     @Test
     fun `kiro is only detected without a terminal`() {
         assertTrue(detect("TERM_PROGRAM" to "kiro", stdoutIsTerminal = false))
         assertFalse(detect("TERM_PROGRAM" to "kiro", stdoutIsTerminal = true))
-    }
-
-    @Test
-    fun `devin is detected from its marker file`() {
-        assertTrue(detect(existingFiles = [Path.of("/opt/.devin")]))
     }
 
     @Test
@@ -175,9 +176,16 @@ class AgentDetectionTest {
     }
 
     @Test
+    fun `detectAgent - known AI_AGENT names are recognized despite a version suffix`() {
+        assertEquals(Agent.ClaudeCode, detectAgent("AI_AGENT" to "claude-code_2-1-240_agent", "CLAUDECODE" to "1"))
+        assertEquals(Agent.ClaudeCode, detectAgent("AI_AGENT" to "claude_code@1.2.3"))
+        assertEquals(Agent.GeminiCli, detectAgent("AI_AGENT" to "Gemini-CLI@0.1"))
+    }
+
+    @Test
     fun `detectAgent - unknown AI_AGENT names are Other`() {
         assertEquals(Agent.Other, detectAgent("AI_AGENT" to "custom-agent"))
-        assertEquals(Agent.Other, detectAgent("AI_AGENT" to "claude-code-action", "CI" to "true"))
+        assertEquals(Agent.Other, detectAgent("AI_AGENT" to "unknown-agent@1.0"))
     }
 
     @Test
